@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title data-i18n="meta.title">Taklifnoma — Aziz & Malika</title>
+  <meta name="description" content="Wedding invitation" />
+
+  <!-- Shriftlar: Cormorant Garamond (sarlavhalar) + Montserrat (matn) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=Montserrat:wght@300;400;500;600&display=swap"
+    rel="stylesheet"
+  />
+
+  <link rel="stylesheet" href="style.css" />
+</head>
+
+<body class="intro-locked">
+  <!-- ============ FON ANIMATSIYALARI ============ -->
+  <!-- three.js oltin halqalar shu canvasga chizadi -->
+  <canvas id="bg-canvas" aria-hidden="true"></canvas>
+  <!-- particles.js zarralari -->
+  <div id="particles-js" aria-hidden="true"></div>
+
+  <!-- ============ TIL TANLAGICH ============ -->
+  <div class="lang-switch" role="group" aria-label="Language">
+    <button type="button" class="lang-btn is-active" data-lang="uz">UZ</button>
+    <button type="button" class="lang-btn" data-lang="ru">RU</button>
+    <button type="button" class="lang-btn" data-lang="ja">JA</button>
+  </div>
+
+  <!-- ============ KONVERT (INTRO) ============ -->
+  <div id="intro" class="intro">
+    <div class="intro-photo" aria-hidden="true"></div>
+    <div class="intro-inner">
+      <button type="button" id="envelope" class="envelope" aria-label="Open invitation">
+        <div class="envelope-back"></div>
+        <div class="envelope-letter-peek"></div>
+        <div class="envelope-body"></div>
+        <div class="envelope-flap"></div>
+        <div class="envelope-heart">♥</div>
+      </button>
+      <p class="envelope-hint" data-i18n="envelope.hint">Konvertni ochish uchun bosing</p>
+    </div>
+  </div>
+
+  <!-- ============ ASOSIY KONTENT ============ -->
+  <main id="content">
+    <!-- HERO / XAT -->
+    <section class="hero" id="hero">
+      <div class="letter reveal" id="letter">
+        <p class="letter-pretitle" data-i18n="letter.pretitle">Taklifnoma</p>
+        <div class="letter-photo">
+          <img src="assets/couple-photo.jpg" alt="" id="couple-photo" />
+        </div>
+        <p class="letter-invite" data-i18n="letter.invite">Sizni to'yimizga taklif qilamiz</p>
+        <h1 class="names">
+          <span class="name-1">Aziz</span>
+          <span class="amp" data-i18n="letter.and">va</span>
+          <span class="name-2">Malika</span>
+        </h1>
+        <p class="wedding-date" id="wedding-date-str"></p>
+        <p class="letter-subtitle" data-i18n="letter.subtitle">
+          birga bo'lgan kunimizni biz bilan nishonlang
+        </p>
+      </div>
+      <div class="scroll-hint" id="scroll-hint">
+        <span data-i18n="scroll.hint">Pastga suring</span>
+        <span class="scroll-arrow">↓</span>
+      </div>
+    </section>
+
+    <!-- COUNTDOWN -->
+    <section class="section countdown-section reveal">
+      <h2 class="section-title" data-i18n="countdown.title">To'yga qoldi</h2>
+      <div class="countdown" id="countdown">
+        <div class="cd-item"><span class="cd-num" id="cd-days">0</span><span class="cd-label" data-i18n="countdown.days">kun</span></div>
+        <div class="cd-item"><span class="cd-num" id="cd-hours">0</span><span class="cd-label" data-i18n="countdown.hours">soat</span></div>
+        <div class="cd-item"><span class="cd-num" id="cd-minutes">0</span><span class="cd-label" data-i18n="countdown.minutes">daqiqa</span></div>
+        <div class="cd-item"><span class="cd-num" id="cd-seconds">0</span><span class="cd-label" data-i18n="countdown.seconds">soniya</span></div>
+      </div>
+      <p class="countdown-over" id="countdown-over" data-i18n="countdown.over" hidden>Bugun — bizning kunimiz!</p>
+    </section>
+
+    <!-- DASTUR -->
+    <section class="section program-section reveal">
+      <h2 class="section-title" data-i18n="program.title">Kun dasturi</h2>
+      <div class="program">
+        <div class="program-card">
+          <div class="program-icon" aria-hidden="true">💍</div>
+          <span class="program-time" data-i18n="program.nikoh.time">14:00</span>
+          <h3 class="program-name" data-i18n="program.nikoh.name">Nikoh to'yi</h3>
+          <p class="program-desc" data-i18n="program.nikoh.desc">Nikoh marosimi va oilaviy tantana</p>
+        </div>
+        <div class="program-divider" aria-hidden="true"></div>
+        <div class="program-card">
+          <div class="program-icon" aria-hidden="true">🥂</div>
+          <span class="program-time" data-i18n="program.banquet.time">18:00</span>
+          <h3 class="program-name" data-i18n="program.banquet.name">Ziyofat</h3>
+          <p class="program-desc" data-i18n="program.banquet.desc">Kechki bazm, musiqa va raqslar</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- MANZIL -->
+    <section class="section venue-section reveal">
+      <h2 class="section-title" data-i18n="venue.title">Manzil</h2>
+      <p class="venue-name" data-i18n="venue.name">«Grand Palace» to'yxonasi</p>
+      <p class="venue-address" data-i18n="venue.address">Toshkent sh., Amir Temur ko'chasi 1-uy</p>
+      <div class="map-wrap">
+        <iframe
+          id="venue-map"
+          title="Map"
+          src="https://www.google.com/maps?q=Tashkent&output=embed"
+          loading="lazy"
+          referrerpolicy="no-referrer-when-downgrade"
+        ></iframe>
+      </div>
+      <a class="btn btn-ghost venue-link" id="venue-link" href="https://www.google.com/maps?q=Tashkent" target="_blank" rel="noopener">
+        <span data-i18n="venue.map">Xaritada ochish</span>
+      </a>
+    </section>
+
+    <!-- DRESS-CODE -->
+    <section class="section dress-section reveal">
+      <h2 class="section-title" data-i18n="dress.title">Kiyim uslubi (dress-code)</h2>
+      <p class="dress-desc" data-i18n="dress.desc">Bayramona uslub. Quyidagi ranglar bizni juda xursand qiladi:</p>
+      <div class="palette">
+        <div class="swatch"><span class="chip" style="background:#f3efe7"></span><span class="chip-name" data-i18n="dress.c1">Marvarid</span></div>
+        <div class="swatch"><span class="chip" style="background:#c9a95c"></span><span class="chip-name" data-i18n="dress.c2">Tilla</span></div>
+        <div class="swatch"><span class="chip" style="background:#e9dcc3"></span><span class="chip-name" data-i18n="dress.c3">Qaymoq</span></div>
+        <div class="swatch"><span class="chip" style="background:#7d7a4e"></span><span class="chip-name" data-i18n="dress.c4">Zaytun</span></div>
+      </div>
+    </section>
+
+    <!-- RSVP -->
+    <section class="section rsvp-section reveal" id="rsvp">
+      <h2 class="section-title" data-i18n="rsvp.title">Kelasizmi?</h2>
+      <p class="rsvp-desc" data-i18n="rsvp.desc">Iltimos, 1-noyabrgacha javob bering</p>
+
+      <form id="rsvp-form" class="rsvp-form" novalidate>
+        <div class="field">
+          <label for="guestName" data-i18n="rsvp.name">Ism va familiya</label>
+          <input type="text" id="guestName" name="guestName" autocomplete="name"
+                 data-i18n-placeholder="rsvp.namePlaceholder" placeholder="Masalan, Aziz Karimov" />
+        </div>
+
+        <div class="field">
+          <span class="field-label" data-i18n="rsvp.status">Javobingiz</span>
+          <div class="status-toggle" role="radiogroup" aria-label="RSVP status">
+            <button type="button" class="status-btn" data-status="yes" role="radio" aria-checked="false">
+              <span data-i18n="rsvp.yes">Ha, kelaman</span>
+            </button>
+            <button type="button" class="status-btn" data-status="no" role="radio" aria-checked="false">
+              <span data-i18n="rsvp.no">Afsuski, yo'q</span>
+            </button>
+          </div>
+          <input type="hidden" id="status" name="status" value="" />
+        </div>
+
+        <div class="field" id="count-field">
+          <label for="guestCount" data-i18n="rsvp.count">Mehmonlar soni</label>
+          <div class="stepper">
+            <button type="button" class="step-btn" id="count-minus" aria-label="-">−</button>
+            <input type="number" id="guestCount" name="guestCount" min="1" max="20" value="1" inputmode="numeric" />
+            <button type="button" class="step-btn" id="count-plus" aria-label="+">+</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="comment" data-i18n="rsvp.comment">Izoh (ixtiyoriy)</label>
+          <textarea id="comment" name="comment" rows="3"
+                    data-i18n-placeholder="rsvp.commentPlaceholder" placeholder="Tilaklaringiz yoki savollaringiz..."></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary" id="rsvp-submit" data-i18n="rsvp.submit">Javobni yuborish</button>
+
+        <p class="form-msg" id="form-msg" role="status" aria-live="polite" hidden></p>
+      </form>
+    </section>
+
+    <!-- FOOTER -->
+    <footer class="footer reveal">
+      <p class="footer-thanks" data-i18n="footer.thanks">Sizni ko'rishdan mamnun bo'lamiz</p>
+      <p class="footer-names" data-i18n="footer.names">Aziz & Malika</p>
+      <p class="footer-date" id="footer-date-str"></p>
+    </footer>
+  </main>
+
+  <!-- ============ MUSIQA TUGMASI ============ -->
+  <button type="button" id="music-toggle" class="music-toggle" aria-pressed="false"
+          data-i18n-title="music.on" title="Musiqani yoqish">
+    <span class="music-icon">🔇</span>
+  </button>
+  <audio id="bg-music" src="assets/music.mp3" loop preload="none"></audio>
+
+  <!-- ============ CDN KUTUBXONALARI ============ -->
+  <!-- particles.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/particles.js/2.0.0/particles.min.js" defer></script>
+  <!-- three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" defer></script>
+
+  <!-- Telegram Mini App SDK: sayt bot ichida ochilsa, mehmonning nikini beradi -->
+  <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
+
+  <!-- ============ LOYIHA SKRIPTLARI ============ -->
+  <script src="i18n.js" defer></script>
+  <script src="script.js" defer></script>
+</body>
+</html>
