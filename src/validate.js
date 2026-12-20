@@ -34,10 +34,7 @@ function defaultSections(customIds = []) {
 }
 
 function defaultSettings() {
-  return {
-    notify: { rsvp: true, opened: true },
-    reminders: { guestDays: 1, pendingDays: 7 }, // 0 = o'chiq; egasi o'zi necha kun oldin yuborilishini tanlaydi
-  };
+  return { notify: { rsvp: true, opened: true } }; // ilova ichidagi qo'ng'iroqcha qaysi hodisalarni sanaydi
 }
 
 // content: bo'limlar. Qaytaradi { content, mediaIds } — mediaIds route'da egasiga tegishliligi tekshiriladi.
@@ -115,16 +112,11 @@ function cleanContent(input) {
   return { content, mediaIds: [...mediaIds] };
 }
 
-const days = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(Math.max(n, 0), 60) : d; };
 function cleanSettings(input) {
   const d = defaultSettings();
   const s = input && typeof input === 'object' ? input : {};
   const n = s.notify && typeof s.notify === 'object' ? s.notify : {};
-  const r = s.reminders && typeof s.reminders === 'object' ? s.reminders : {};
-  return {
-    notify: { rsvp: bool(n.rsvp, d.notify.rsvp), opened: bool(n.opened, d.notify.opened) },
-    reminders: { guestDays: days(r.guestDays, d.reminders.guestDays), pendingDays: days(r.pendingDays, d.reminders.pendingDays) },
-  };
+  return { notify: { rsvp: bool(n.rsvp, d.notify.rsvp), opened: bool(n.opened, d.notify.opened) } };
 }
 
 // To'liq to'y: { value, mediaIds } yoki { error }

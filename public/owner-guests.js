@@ -10,8 +10,8 @@
   const groupOf = (id) => (G.data.groups.find((g) => g.id === id) || null);
 
   function status(g) {
-    if (g.rsvp) return g.rsvp.status === 'yes' ? { c: 'yes', txt: `✓ ${t('o.gYes')}${g.rsvp.count > 1 ? ' ×' + g.rsvp.count : ''}` } : { c: 'no', txt: `✕ ${t('o.gNo')}` };
-    return g.opened ? { c: 'seen', txt: '👁 ' + t('o.gOpened') } : { c: 'new', txt: t('o.gNotOpened') };
+    if (g.rsvp) return g.rsvp.status === 'yes' ? { c: 'yes', txt: `${t('o.gYes')}${g.rsvp.count > 1 ? ' ×' + g.rsvp.count : ''}` } : { c: 'no', txt: t('o.gNo') };
+    return g.opened ? { c: 'seen', txt: t('o.gOpened') } : { c: 'new', txt: t('o.gNotOpened') };
   }
   const matches = (g) => {
     if (G.filter === 'pending' && g.rsvp) return false;
@@ -30,8 +30,8 @@
     const body = h('div', { class: 'o-col' },
       h('div', { class: 'o-g-head' }, h('div', { class: 'o-av big' }, initials(g.name)), h('div', null, h('b', null, g.name), h('small', null, [groupOf(g.groupId) && `${groupOf(g.groupId).emoji || ''} ${groupOf(g.groupId).name}`, `${t('o.maxParty')}: ${g.maxParty}`].filter(Boolean).join(' · ')))),
       h('span', { class: 'o-badge ' + st.c }, st.txt), g.rsvp && g.rsvp.comment && h('p', { class: 'o-quote' }, `«${g.rsvp.comment}»`), link,
-      ui.btn('📤 ' + t('o.sendLink'), () => shareGuest(g), 'primary'), h('div', { class: 'o-row2' }, ui.btn('📋 ' + t('o.copy'), () => ui.copy(g.link), 'ghost'), ui.btn('✏️ ' + t('o.edit'), () => { ctl.close(); guestForm(g); }, 'ghost')),
-      ui.btn('🗑 ' + t('o.delete'), async () => { if (!(await ui.confirm(t('o.deleteGuest', { name: g.name }), t('o.delete'), true))) return; try { await api('/api/owner/guests/delete', { id: g.id }); ctl.close(); haptic('notify', 'success'); await load(); } catch (e) { ui.err(e); } }, 'ghost danger'));
+      ui.btn(t('o.sendLink'), () => shareGuest(g), 'primary'), h('div', { class: 'o-row2' }, ui.btn(t('o.copy'), () => ui.copy(g.link), 'ghost'), ui.btn(t('o.edit'), () => { ctl.close(); guestForm(g); }, 'ghost')),
+      ui.btn(t('o.delete'), async () => { if (!(await ui.confirm(t('o.deleteGuest', { name: g.name }), t('o.delete'), true))) return; try { await api('/api/owner/guests/delete', { id: g.id }); ctl.close(); haptic('notify', 'success'); await load(); } catch (e) { ui.err(e); } }, 'ghost danger'));
     const ctl = ui.sheet(g.name, body);
   }
 
@@ -67,13 +67,13 @@
     const draw = () => {
       clear(list);
       G.data.groups.forEach((gr) => {
-        const nm = h('input', { class: 'o-input', value: gr.name, maxlength: 40 }), em = h('input', { class: 'o-input emoji', value: gr.emoji || '', maxlength: 8, placeholder: '🙂' });
+        const nm = h('input', { class: 'o-input', value: gr.name, maxlength: 40 }), em = h('input', { class: 'o-input emoji', value: gr.emoji || '', maxlength: 8, placeholder: '—' });
         const upd = async () => { if (!nm.value.trim()) return; try { await api('/api/owner/groups/save', { id: gr.id, name: nm.value, emoji: em.value }); gr.name = nm.value.trim(); gr.emoji = em.value; } catch (e) { ui.err(e); } };
         nm.addEventListener('change', upd); em.addEventListener('change', upd);
-        list.append(h('div', { class: 'o-grp' }, em, nm, ui.btn('✕', async () => { if (!(await ui.confirm(t('o.deleteGroup', { name: gr.name }), t('o.delete'), true))) return; await api('/api/owner/groups/delete', { id: gr.id }).catch(ui.err); G.data.groups = G.data.groups.filter((x) => x.id !== gr.id); G.data.guests.forEach((x) => { if (x.groupId === gr.id) x.groupId = null; }); draw(); }, 'ghost small icon danger')));
+        list.append(h('div', { class: 'o-grp' }, em, nm, ui.btn(ui.icon('x', 18), async () => { if (!(await ui.confirm(t('o.deleteGroup', { name: gr.name }), t('o.delete'), true))) return; await api('/api/owner/groups/delete', { id: gr.id }).catch(ui.err); G.data.groups = G.data.groups.filter((x) => x.id !== gr.id); G.data.guests.forEach((x) => { if (x.groupId === gr.id) x.groupId = null; }); draw(); }, 'ghost small icon danger')));
       });
-      const nn = h('input', { class: 'o-input', maxlength: 40, placeholder: t('o.newGroup') }), ne = h('input', { class: 'o-input emoji', maxlength: 8, placeholder: '👨‍👩‍👧' });
-      list.append(h('div', { class: 'o-grp new' }, ne, nn, ui.btn('➕', async () => {
+      const nn = h('input', { class: 'o-input', maxlength: 40, placeholder: t('o.newGroup') }), ne = h('input', { class: 'o-input emoji', maxlength: 8, placeholder: '—' });
+      list.append(h('div', { class: 'o-grp new' }, ne, nn, ui.btn(ui.icon('plus', 18), async () => {
         if (!nn.value.trim()) return;
         try { const r = await api('/api/owner/groups/save', { name: nn.value, emoji: ne.value }); G.data.groups.push(r.group); draw(); haptic('notify', 'success'); } catch (e) { ui.err(e); }
       }, 'primary small icon')));
@@ -87,20 +87,37 @@
     if (paint) paint(false);
   }
 
+  // CSV ilovaning o'zida yuklab olinadi: Telegram 8.0+ — tizim yuklovchisi, aks holda brauzer
+  async function exportCsv() {
+    try {
+      const r = await api('/api/owner/guests/export', {});
+      const url = new URL(Core.BACKEND_URL + r.url, location.href).href;
+      const tg = Core.tg;
+      if (tg && tg.downloadFile && tg.isVersionAtLeast && tg.isVersionAtLeast('8.0')) tg.downloadFile({ url, file_name: r.filename });
+      else {
+        const a = h('a', { href: URL.createObjectURL(new Blob([r.csv], { type: 'text/csv;charset=utf-8' })), download: r.filename });
+        document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      }
+      haptic('notify', 'success');
+      ui.sheet(t('o.exportTitle'), h('div', { class: 'o-col' }, h('p', { class: 'o-muted' }, t('o.exportDone', { n: r.rows })), ui.btn(t('o.exportCopy'), () => ui.copy(r.csv), 'ghost')));
+    } catch (e) { ui.err(e); }
+  }
+
   ns.screens.guests = () => {
+    if (ns.guestFilter) { G.filter = ns.guestFilter; G.group = 'all'; G.q = ''; ns.guestFilter = null; }
     const wrap = h('div', { class: 'o-screen' });
     const head = h('div'), list = h('div', { class: 'o-glist' }), filters = h('div');
     wrap.append(ui.title(t('o.guestsTitle')), head, filters, list);
     paint = (failed) => {
       if (!wrap.isConnected && wrap.parentNode === null && !document.contains(wrap)) { /* ekran almashgan bo'lishi mumkin — baribir chizamiz */ }
       clear(head); clear(filters); clear(list);
-      if (failed || !G.data) { list.append(ui.empty('📡', t('o.network')), ui.btn(t('o.retry'), load, 'ghost')); return; }
+      if (failed || !G.data) { list.append(ui.empty('info', t('o.network')), ui.btn(t('o.retry'), load, 'ghost')); return; }
       const st = G.data.stats;
       const k = (n, l) => h('div', { class: 'o-kpi' }, h('b', null, String(n)), h('small', null, l));
       head.append(h('div', { class: 'o-kpis' }, k(st.total, t('o.kInvited')), k(st.opened, t('o.kOpened')), k(st.people, t('o.kComing')), k(st.pending, t('o.kPending'))),
-        h('div', { class: 'o-actions' }, ui.btn('➕ ' + t('o.add'), () => guestForm(null), 'primary small'), ui.btn('📥 ' + t('o.import'), importSheet, 'ghost small'), ui.btn('🏷 ' + t('o.groups'), groupsSheet, 'ghost small'),
-          ui.btn('📤 CSV', async () => { if (!(await ui.confirm(t('o.exportConfirm'), t('o.send')))) return; try { await api('/api/owner/guests/export', {}); haptic('notify', 'success'); toast(t('o.exportQueued')); } catch (e) { ui.err(e); } }, 'ghost small')));
-      const search = h('input', { class: 'o-input search', value: G.q, placeholder: '🔍 ' + t('o.search'), oninput: (e) => { G.q = e.target.value.trim().toLowerCase(); drawList(); } });
+        h('div', { class: 'o-actions' }, ui.btn([ui.icon('plus', 18), t('o.add')], () => guestForm(null), 'primary small'), ui.btn([ui.icon('upload', 18), t('o.import')], importSheet, 'ghost small'), ui.btn([ui.icon('tag', 18), t('o.groups')], groupsSheet, 'ghost small'),
+          ui.btn([ui.icon('download', 18), 'CSV'], exportCsv, 'ghost small')));
+      const search = h('input', { class: 'o-input search', value: G.q, placeholder: t('o.search'), 'aria-label': t('o.search'), oninput: (e) => { G.q = e.target.value.trim().toLowerCase(); drawList(); } });
       if (ns.focusSearch) { ns.focusSearch = false; setTimeout(() => search.focus(), 350); }
       filters.append(search, ui.chips([['all', 'o.fAll'], ['pending', 'o.fPending'], ['yes', 'o.fYes'], ['no', 'o.fNo'], ['unopened', 'o.fUnopened']].map(([id, k]) => ({ id, label: t(k) })), () => G.filter, (v) => { G.filter = v; drawList(); }, 'scroll'),
         G.data.groups.length ? ui.chips([{ id: 'all', label: t('o.allGroups') }, ...G.data.groups.map((x) => ({ id: x.id, label: `${x.emoji || ''} ${x.name}`.trim() })), { id: 'none', label: t('o.noGroup') }], () => G.group, (v) => { G.group = v; drawList(); }, 'scroll') : null);
@@ -109,8 +126,8 @@
     const drawList = () => {
       clear(list);
       const rows = G.data.guests.filter(matches);
-      if (!G.data.guests.length) return list.append(ui.empty('👥', t('o.noGuests')), ui.btn('➕ ' + t('o.addGuest'), () => guestForm(null), 'primary'), ui.btn('📥 ' + t('o.import'), importSheet, 'ghost'));
-      if (!rows.length) return list.append(ui.empty('🔍', t('o.nothingFound')));
+      if (!G.data.guests.length) return list.append(ui.empty('users', t('o.noGuests')));
+      if (!rows.length) return list.append(ui.empty('info', t('o.nothingFound')));
       rows.forEach((g) => {
         const gr = groupOf(g.groupId), s = status(g);
         list.append(h('button', { type: 'button', class: 'o-g', onclick: () => guestSheet(g) }, h('div', { class: 'o-av' }, initials(g.name)),
@@ -134,12 +151,12 @@
       clear(body);
       const k = (n, l, sub) => h('div', { class: 'o-kpi' }, h('b', null, String(n)), h('small', null, l), sub && h('em', null, sub));
       const conv = an.unique.opens ? Math.round((an.unique.rsvps / an.unique.opens) * 100) : 0;
-      body.append(h('div', { class: 'o-kpis two' }, k(an.unique.linkStarts, t('o.sStarts'), t('o.sStartsD')), k(an.unique.opens, t('o.sOpens'), `${an.totals.opens} ${t('o.sTotal')}`), k(an.unique.rsvps, t('o.sRsvps')), k(conv + '%', t('o.sConv'))));
+      body.append(h('div', { class: 'o-kpis two' }, k(an.guests.total, t('o.kInvited')), k(an.unique.opens, t('o.sOpens'), `${an.totals.opens} ${t('o.sTotal')}`), k(an.unique.rsvps, t('o.sRsvps')), k(conv + '%', t('o.sConv'))));
 
-      const mx = Math.max(an.funnel.starts, an.funnel.opens, an.funnel.answered, 1);
-      body.append(ui.card(h('h3', { class: 'o-h3' }, t('o.funnel')), bar(t('o.fStart'), an.funnel.starts, mx), bar(t('o.fOpen'), an.funnel.opens, mx, 'b2'), bar(t('o.fAnswer'), an.funnel.answered, mx, 'b3')));
+      const mx = Math.max(an.funnel.invited, an.funnel.opens, an.funnel.answered, 1);
+      body.append(ui.card(h('h3', { class: 'o-h3' }, t('o.funnel')), bar(t('o.kInvited'), an.funnel.invited, mx), bar(t('o.fOpen'), an.funnel.opens, mx, 'b2'), bar(t('o.fAnswer'), an.funnel.answered, mx, 'b3')));
 
-      const dmax = Math.max(1, ...an.perDay.map((d) => Math.max(d.open, d.rsvp, d.link_start)));
+      const dmax = Math.max(1, ...an.perDay.map((d) => Math.max(d.open, d.rsvp)));
       body.append(ui.card(h('h3', { class: 'o-h3' }, t('o.last14')), h('div', { class: 'o-spark' }, an.perDay.map((d) => h('div', { class: 'o-spark-c', title: d.date },
         h('i', { class: 'o', style: { height: Math.round((d.open / dmax) * 100) + '%' } }), h('i', { class: 'r', style: { height: Math.round((d.rsvp / dmax) * 100) + '%' } })))),
         h('div', { class: 'o-legend' }, h('span', null, h('i', { class: 'o' }), t('o.sOpens')), h('span', null, h('i', { class: 'r' }), t('o.sRsvps')))));
@@ -157,12 +174,12 @@
         body.append(ui.card(h('h3', { class: 'o-h3' }, t('o.neverOpened')), h('p', { class: 'o-hint' }, t('o.neverOpenedD')),
           un.map((x) => h('div', { class: 'o-row-between o-nudge' }, h('span', null, x.name), ui.btn(t('o.sendLink'), () => ui.share(x.link, t('o.guestShareText', { name: x.name, names: names() })), 'ghost small')))));
       }).catch(() => {});
-      body.append(ui.card(h('h3', { class: 'o-h3' }, t('o.liveFeed'), h('i', { class: 'o-live' })), feed));
+      body.append(ui.card(h('h3', { class: 'o-h3' }, t('o.liveFeed')), feed));
     };
     const loadFeed = async () => {
-      try { const r = await api('/api/owner/activity', { since: 0 }); clear(feed); ns.evCache = r.events; if (!r.events.length) feed.append(ui.empty('📭', t('o.noActivity'))); r.events.forEach((e) => feed.append(ns.eventRow(e))); } catch (e) { /* keyingi poll */ }
+      try { const r = await api('/api/owner/activity', { since: 0 }); clear(feed); ns.evCache = r.events; if (!r.events.length) feed.append(ui.empty('bell', t('o.noActivity'))); r.events.forEach((e) => feed.append(ns.eventRow(e))); } catch (e) { /* keyingi poll */ }
     };
-    api('/api/owner/analytics', { days: 14 }).then((an) => { draw(an); loadFeed(); }).catch((e) => { clear(body); body.append(ui.empty('📡', t('o.network')), ui.btn(t('o.retry'), () => ns.renderTab(), 'ghost')); });
+    api('/api/owner/analytics', { days: 14 }).then((an) => { draw(an); loadFeed(); }).catch((e) => { clear(body); body.append(ui.empty('info', t('o.network')), ui.btn(t('o.retry'), () => ns.renderTab(), 'ghost')); });
     ns.startPolling(loadFeed, 12000);
     return wrap;
   };

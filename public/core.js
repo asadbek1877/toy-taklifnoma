@@ -1,7 +1,7 @@
 /* core.js — umumiy yadro: Telegram, API, til, DOM yordamchilari, ishonchli RSVP navbati, konfetti.
    Hamma narsa window.Core ostida. Mehmon va egasi ilovasi shu yadroga tayanadi. */
 (function () {
-  const BACKEND_URL = window.BACKEND_URL || 'https://toy-taklifnoma.onrender.com';
+  const BACKEND_URL = window.BACKEND_URL != null ? window.BACKEND_URL : ''; // bo'sh = shu serverning o'zi
 
   // ---------- Telegram ----------
   const tg = window.Telegram && window.Telegram.WebApp;
@@ -19,6 +19,20 @@
     safe(() => tg.disableVerticalSwipes && tg.disableVerticalSwipes());
   }
   if (inTelegram) document.body.classList.add('in-telegram');
+
+  // ---------- Yorug' / qorong'i ko'rinish: Telegram mavzusi, brauzerda — tizim sozlamasi ----------
+  const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+  const themeListeners = [];
+  function paintScheme() {
+    const dark = inTelegram && tg.colorScheme ? tg.colorScheme === 'dark' : darkMq.matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    themeListeners.forEach((fn) => safe(fn));
+  }
+  paintScheme();
+  if (tg && tg.onEvent) safe(() => tg.onEvent('themeChanged', paintScheme));
+  safe(() => darkMq.addEventListener('change', paintScheme));
+  // Telegram sarlavhasi ilova fonining rangida
+  const chrome = () => setChrome(getComputedStyle(document.documentElement).getPropertyValue('--bg').trim() || '#f2f1ee');
 
   // ---------- BackButton (bitta joyda boshqariladi: ichma-ich ekran/varaqlar uchun stek) ----------
   const backStack = [];
@@ -40,7 +54,7 @@
     set(text, fn, color) {
       mainFn = fn;
       if (!tg) return;
-      safe(() => tg.MainButton.setParams({ text, color: color || getComputedStyle(document.body).getPropertyValue('--accent').trim() || '#b89443', text_color: '#ffffff' }));
+      safe(() => tg.MainButton.setParams({ text, color: color || getComputedStyle(document.body).getPropertyValue('--accent-fill').trim() || '#8a6420', text_color: '#ffffff' }));
       safe(() => tg.MainButton.show());
     },
     loading(on) { if (tg) safe(() => (on ? tg.MainButton.showProgress() : tg.MainButton.hideProgress())); },
@@ -192,7 +206,15 @@
     const hex = (c) => { const n = parseInt(c.slice(1), 16); return `${n >> 16}, ${(n >> 8) & 255}, ${n & 255}`; };
     set('--accent-rgb', hex(theme.accent)); set('--bg-rgb', hex(theme.bg)); set('--ink-rgb', hex(theme.ink)); set('--surface-rgb', hex(theme.surface));
     set('--grad', `linear-gradient(135deg, ${theme.accent} 0%, ${theme.accent2} 100%)`);
+    // Urg'u rangidagi tugma matni: qaysi biri yaxshiroq o'qilsa — oq yoki qora
+    set('--on-accent', luminance(theme.accent) > 0.22 ? '#1c1b19' : '#ffffff');
+    set('--accent-fill', theme.accent);
     el.dataset.dark = isDark(theme.bg) ? '1' : '0';
+  }
+  function luminance(c) {
+    const n = parseInt(c.slice(1), 16);
+    const lin = (v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; };
+    return 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
   }
   function isDark(c) { const n = parseInt(c.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 < 128; }
 
@@ -269,7 +291,7 @@
   };
 
   window.Core = {
-    BACKEND_URL, tg, tgInitData, tgUser, inTelegram, safe, haptic, back, main, confirmClose, setChrome,
+    BACKEND_URL, tg, tgInitData, tgUser, inTelegram, safe, haptic, back, main, confirmClose, setChrome, chrome, onTheme: (fn) => themeListeners.push(fn),
     api, upload, LANGS, t, setLang, getLang: () => lang, onLang: (fn) => langListeners.push(fn), applyDom, formatDate,
     h, $, clear, toast, loadFont, applyTheme, isDark, confetti, rsvpQueue,
   };

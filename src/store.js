@@ -242,7 +242,8 @@ async function logEvent({ weddingId, guestId = null, type, tgId = null, meta = n
   try {
     await q('INSERT INTO events (wedding_id, guest_id, type, tg_id, meta) VALUES ($1,$2,$3,$4,$5)',
       [weddingId, guestId, type, tgId, meta ? JSON.stringify(meta) : null]);
-  } catch (err) { console.error('[events] yozib bo\'lmadi:', err.message); } // analitika asosiy oqimni hech qachon buzmasin
+    return true;
+  } catch (err) { console.error('[events] yozib bo\'lmadi:', err.message); return false; } // analitika asosiy oqimni hech qachon buzmasin
 }
 
 async function activity(weddingId, sinceId = 0, limit = 40) {
@@ -259,10 +260,10 @@ async function analytics(weddingId, days = 14) {
     `SELECT type, tg_id, guest_id, created_at FROM events WHERE wedding_id = $1 AND created_at >= $2 ORDER BY created_at LIMIT 20000`,
     [weddingId, since])).rows;
 
-  const total = { link_start: 0, open: 0, rsvp: 0 };
-  const uniq = { link_start: new Set(), open: new Set(), rsvp: new Set() };
+  const total = { open: 0, rsvp: 0 };
+  const uniq = { open: new Set(), rsvp: new Set() };
   const perDay = {};
-  for (let i = days - 1; i >= 0; i--) perDay[new Date(Date.now() - i * 24 * 3600 * 1000).toISOString().slice(0, 10)] = { link_start: 0, open: 0, rsvp: 0 };
+  for (let i = days - 1; i >= 0; i--) perDay[new Date(Date.now() - i * 24 * 3600 * 1000).toISOString().slice(0, 10)] = { open: 0, rsvp: 0 };
   ev.forEach((e) => {
     if (!(e.type in total)) return;
     total[e.type]++;
@@ -279,10 +280,10 @@ async function analytics(weddingId, days = 14) {
   const yes = rs.filter((r) => r.status === 'yes');
   return {
     days,
-    totals: { linkStarts: total.link_start, opens: total.open, rsvps: total.rsvp },
-    unique: { linkStarts: uniq.link_start.size, opens: uniq.open.size, rsvps: uniq.rsvp.size },
+    totals: { opens: total.open, rsvps: total.rsvp },
+    unique: { opens: uniq.open.size, rsvps: uniq.rsvp.size },
     perDay: Object.entries(perDay).map(([date, v]) => ({ date, ...v })),
-    funnel: { starts: uniq.link_start.size, opens: uniq.open.size, answered: uniq.rsvp.size },
+    funnel: { invited: guests.length, opens: guests.filter((g) => g.opened).length, answered: guests.filter((g) => g.rsvp).length },
     rsvp: { yes: yes.length, no: rs.length - yes.length, people: yes.reduce((s, r) => s + (r.guest_count || 1), 0) },
     guests: {
       total: guests.length,
@@ -303,20 +304,10 @@ async function analytics(weddingId, days = 14) {
   };
 }
 
-// ---------- AI limiti ----------
-// Bugungi so'rovlar sonini atomik oshiradi va yangi qiymatni qaytaradi
-async function bumpAiUsage(tgId) {
-  const day = new Date().toISOString().slice(0, 10);
-  const r = await q(
-    `INSERT INTO ai_usage (tg_id, day, count) VALUES ($1,$2,1)
-     ON CONFLICT (tg_id, day) DO UPDATE SET count = ai_usage.count + 1 RETURNING count`, [tgId, day]);
-  return r.rows[0].count;
-}
-
 module.exports = {
   hydrate, getWeddingRow, getWeddingByCodeRow, getMembership, createWedding, updateWedding, setPublished,
   listMembers, createCohostInvite, getCohostInvite, acceptCohost, removeCohost,
   MEDIA_QUOTA, mediaUsage, saveMedia, getMedia, ownedMediaIds, listMedia, deleteMedia,
   listGroups, saveGroup, deleteGroup, groupBelongs, listGuests, createGuest, updateGuest, deleteGuest, getGuestByToken, guestCount, touchGuestOpen,
-  logEvent, activity, analytics, bumpAiUsage, rand,
+  logEvent, activity, analytics, rand,
 };

@@ -1,23 +1,19 @@
-// RSVP so'rovini qabul qiladi.
-//  • weddingCode (umumiy havola) yoki guestToken (shaxsiy havola) bilan — Mini App oqimi: javob to'yning BARCHA a'zolariga
-//    (egasi + hammuallif) ketadi; mehmon Telegram imzosi bilan tekshiriladi.
-//  • ikkalasisiz — eski (browser) oqim: ADMIN_CHAT_ID'ga.
+// RSVP so'rovini qabul qiladi. Javob bazaga yoziladi va egasi/hammuallif uni ILOVA ICHIDA ko'radi
+// (lenta, mehmonlar ro'yxati, statistika). Telegram chatiga hech narsa yuborilmaydi.
+//  • weddingCode (umumiy havola) yoki guestToken (shaxsiy havola) bilan — Mini App oqimi: mehmon Telegram imzosi bilan tekshiriladi.
+//  • ikkalasisiz — eski (browser) oqim: javob faqat administrator ro'yxatida ko'rinadi.
 
 const express = require('express');
 const router = express.Router();
-const { saveRsvpDurable } = require('../db');
+const { saveRsvp } = require('../db');
 const store = require('../store');
-const notify = require('../notify');
-const { renderRsvpMessage } = require('../messages');
-const outbox = require('../outbox');
 const { verifyTelegramInitData } = require('../telegramAuth');
 const { cleanContent } = require('../validate');
 
 // POST /api/rsvp
 // { guestName, status, guestCount, comment, language, weddingCode | guestToken, clientId, tgInitData }
 //
-// Ishonchlilik: javob va xabarlar bir tranzaksiyada saqlanadi (db.saveRsvpDurable), yetkazishni outbox worker bajaradi.
-// clientId — idempotentlik kaliti: qayta yuborilsa ikkinchi yozuv/xabar yaratilmaydi (duplicate: true).
+// clientId — idempotentlik kaliti: qayta yuborilsa ikkinchi yozuv yaratilmaydi (duplicate: true).
 router.post('/', async (req, res) => {
   const { guestName, status, guestCount, comment, language, weddingCode, guestToken, clientId } = req.body;
 
@@ -72,27 +68,10 @@ router.post('/', async (req, res) => {
       rsvp.guestId = guest ? guest.id : null;
     }
 
-    const title = wedding ? `${wedding.groom} & ${wedding.bride}` : null;
-    const adminChat = process.env.ADMIN_CHAT_ID;
+    const { row, duplicate } = await saveRsvp(rsvp);
 
-    // Kimga: to'yning barcha a'zolariga (sozlama o'chirmagan bo'lsa); eski oqimda — admin'ga
-    let recipients = [];
-    if (wedding) recipients = notify.wants(wedding, 'rsvp') ? (await store.listMembers(wedding.id)).map((m) => String(m.tg_id)) : [];
-    else if (adminChat) recipients = [adminChat];
-
-    const { row, duplicate } = await saveRsvpDurable(rsvp, (saved) =>
-      recipients.map((chatId) => ({
-        type: 'rsvp', chatId, parseMode: 'HTML',
-        dedupeKey: wedding ? `rsvp:${saved.id}:${chatId}` : `rsvp:${saved.id}`,
-        text: renderRsvpMessage(rsvp, tgUser, title, saved.id),
-      }))
-    );
-
-    if (!duplicate) {
-      outbox.kick();
-      if (wedding) {
-        await store.logEvent({ weddingId: wedding.id, guestId: rsvp.guestId, type: 'rsvp', tgId: tgUser.id, meta: { name: rsvp.guestName, status, count: rsvp.guestCount } });
-      }
+    if (!duplicate && wedding) {
+      await store.logEvent({ weddingId: wedding.id, guestId: rsvp.guestId, type: 'rsvp', tgId: tgUser.id, meta: { name: rsvp.guestName, status, count: rsvp.guestCount } });
     }
     res.status(duplicate ? 200 : 201).json({ success: true, duplicate, data: row });
   } catch (err) {

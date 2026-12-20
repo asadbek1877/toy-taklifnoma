@@ -21,7 +21,7 @@
     const draw = () => {
       clear(box);
       const url = get() && ns.mediaThumb(get());
-      box.append(h('div', { class: 'o-photo-th', style: url ? { backgroundImage: `url(${url})` } : null }, url ? null : '📷'),
+      box.append(h('div', { class: 'o-photo-th', style: url ? { backgroundImage: `url(${url})` } : null }, url ? null : ui.icon('photo', 28, 1.5)),
         h('div', { class: 'o-col tight' }, ui.btn(url ? t('o.replace') : label || t('o.choosePhoto'), async () => {
           const [file] = await ns.pickFiles('image/*', false); if (!file) return;
           box.classList.add('busy');
@@ -93,7 +93,7 @@
       const L = D().content.location;
       const box = h('div', { class: 'o-col' });
       const coordTxt = h('span', { class: 'o-coord' });
-      const paintCoord = () => { coordTxt.textContent = L.lat != null ? `📍 ${L.lat.toFixed(5)}, ${L.lng.toFixed(5)}` : t('o.mapNoPoint'); };
+      const paintCoord = () => { coordTxt.textContent = L.lat != null ? `${L.lat.toFixed(5)}, ${L.lng.toFixed(5)}` : t('o.mapNoPoint'); };
       const mapEl = h('div', { class: 'o-map' });
       let map = null, marker = null;
       const setPoint = (lat, lng, fly) => {
@@ -148,7 +148,7 @@
       };
       paintCoord();
       box.append(
-        ui.card(h('h3', { class: 'o-h3' }, '🗺 ' + t('o.mapTitle')), h('p', { class: 'o-hint' }, t('o.mapHint')), q, results, mapEl, coordTxt,
+        ui.card(h('h3', { class: 'o-h3' }, ui.icon('pin', 20), t('o.mapTitle')), h('p', { class: 'o-hint' }, t('o.mapHint')), q, results, mapEl, coordTxt,
           h('div', { class: 'o-row2' }, ui.btn('Yandex', () => openIn('y'), 'ghost small'), ui.btn('Google', () => openIn('g'), 'ghost small')),
           ui.field(t('o.mapLink'), h('div', { class: 'o-inline' }, link, ui.btn(t('o.mapUse'), useLink, 'primary small')), t('o.mapLinkHint'))),
         ui.card(ui.field(t('o.venueName'), ui.input('content.location.name', { maxlength: 120 })), ui.field(t('o.address'), ui.input('content.location.address', { maxlength: 200 })),
@@ -267,7 +267,7 @@
         box.append(ui.card(ui.toggle(t('o.giftOn'), () => g.on, (v) => { g.on = v; if (v && !g.cards.length) g.cards.push({ number: '', holder: '', bank: '' }); ns.touch(); draw(); }, t('o.giftOnD'))));
         if (!g.on) return;
         const list = h('div', { class: 'o-gifts' }, ui.spinner());
-        box.append(ui.card(h('h3', { class: 'o-h3' }, '🎁 ' + t('o.giftsGot')), list));
+        box.append(ui.card(h('h3', { class: 'o-h3' }, ui.icon('gift', 20), t('o.giftsGot')), list));
         api('/api/owner/gifts', {}).then((r) => {
           clear(list);
           list.append(h('div', { class: 'o-gift-total' }, h('small', null, t('o.giftsTotal')), h('b', null, r.total.toLocaleString('ru-RU').replace(/,/g, ' ') + ' ' + t('o.sum'))));
@@ -279,16 +279,16 @@
             oninput: (e) => { const f = fmt(e.target.value); e.target.value = f; x.number = f.replace(/\s/g, ''); ns.touch(); } });
           const holder = h('input', { class: 'o-input', maxlength: 60, placeholder: t('o.giftHolderPh'), value: x.holder || '', oninput: (e) => { x.holder = e.target.value; ns.touch(); } });
           const bank = h('input', { class: 'o-input', maxlength: 30, placeholder: 'Uzcard / Humo / Visa', value: x.bank || '', oninput: (e) => { x.bank = e.target.value; ns.touch(); } });
-          box.append(ui.card(h('div', { class: 'o-row-between' }, h('b', null, t('o.giftCard') + ' ' + (i + 1)), ui.btn('✕', () => { g.cards.splice(i, 1); ns.touch(); draw(); }, 'ghost small icon danger')),
+          box.append(ui.card(h('div', { class: 'o-row-between' }, h('b', null, t('o.giftCard') + ' ' + (i + 1)), ui.btn(ui.icon('x', 18), () => { g.cards.splice(i, 1); ns.touch(); draw(); }, 'ghost small icon danger')),
             ui.field(t('o.giftNumber'), num), ui.field(t('o.giftHolder'), holder), ui.field(t('o.giftBank'), bank)));
         });
-        if (g.cards.length < 3) box.append(ui.btn('➕ ' + t('o.giftAdd'), () => { g.cards.push({ number: '', holder: '', bank: '' }); ns.touch(); draw(); }, 'ghost'));
+        if (g.cards.length < 3) box.append(ui.btn([ui.icon('plus', 18), t('o.giftAdd')], () => { g.cards.push({ number: '', holder: '', bank: '' }); ns.touch(); draw(); }, 'ghost'));
         const note = h('textarea', { class: 'o-input', rows: 3, maxlength: 300, placeholder: t('o.giftNotePh'), oninput: (e) => { g.note = e.target.value; ns.touch(); } });
         note.value = g.note || '';
         box.append(ui.card(ui.field(t('o.giftNote'), note, t('o.giftHint'))));
         if (!g.links) g.links = {};
         const linkIn = (id, name) => { const i = h('input', { class: 'o-input', inputmode: 'url', placeholder: 'https://...', value: g.links[id] || '', oninput: (e) => { g.links[id] = e.target.value.trim(); ns.touch(); } }); return ui.field(name, i); };
-        box.append(ui.card(h('h3', { class: 'o-h3' }, '⚡ ' + t('o.giftLinks')), h('p', { class: 'o-hint' }, t('o.giftLinksHint')),
+        box.append(ui.card(h('h3', { class: 'o-h3' }, t('o.giftLinks')), h('p', { class: 'o-hint' }, t('o.giftLinksHint')),
           linkIn('click', 'Click'), linkIn('payme', 'Payme'), linkIn('uzum', 'Uzum Bank')));
       };
       draw(); return box;
@@ -330,7 +330,8 @@
     const drawChips = () => { clear(chips); SUBS.forEach((id) => chips.append(h('button', { type: 'button', class: 'o-chip' + (sub === id ? ' on' : ''), onclick: () => { sub = id; drawChips(); drawBody(); haptic('impact', 'light'); } }, t('o.sub_' + id)))); const on = chips.querySelector('.on'); if (on) setTimeout(() => on.scrollIntoView({ inline: 'center', block: 'nearest' }), 0); };
     const drawBody = () => { clear(body); body.append(views[sub]()); Core.applyDom(body); };
     drawChips(); drawBody();
-    wrap.append(chips, body, h('button', { class: 'o-fab', type: 'button', onclick: () => ui.fullPreview(), 'aria-label': 'Preview' }, '👁'));
+    wrap.append(chips, body);
+    S.root.append(h('button', { class: 'o-fab glass', type: 'button', onclick: () => ui.fullPreview(), 'aria-label': t('o.preview') }, ui.icon('eye', 22)));
     return wrap;
   };
 })();

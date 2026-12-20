@@ -1,5 +1,5 @@
 // Mahsulot integratsion testlari (backend: auth, to'y, nashr/private, media, mehmonlar, shaxsiy havola, RSVP,
-// hammuallif, analitika, AI, eslatmalar, eski browser oqimi).  Haqiqiy PostgreSQL + soxta Telegram + soxta Anthropic.
+// hammuallif, analitika, bot, eski browser oqimi).  Haqiqiy PostgreSQL + soxta Telegram Bot API.
 const API = 'http://localhost:3999', CTL = 'http://localhost:3998';
 let pass = 0, fail = 0;
 const ok = (name, cond, extra) => { cond ? pass++ : fail++; console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  -> ' + JSON.stringify(extra))); };
@@ -9,7 +9,10 @@ const ctl = async (p) => j(await fetch(CTL + p));
 const sign = async (id, name, username, lang) => (await ctl(`/__sign?id=${id}&name=${name}&username=${username || ''}&lang=${lang || 'ru'}`)).initData;
 const post = async (path, body, headers = {}) => { const r = await fetch(API + path, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) }); return { s: r.status, b: await j(r) }; };
 const get = async (path, headers = {}) => { const r = await fetch(API + path, { headers }); return { s: r.status, b: await r.clone().json().catch(() => null), r }; };
-const sentTo = async (chat) => (await ctl('/__sent')).filter((m) => m.chatId === String(chat));
+const calls = async () => ctl('/__calls');
+// Chatga biror narsa yuboradigan har qanday Bot API chaqiruvi
+const messages = async () => (await calls()).filter((c) => /^(send|forward|copy|edit)/.test(c.method));
+const menuUrl = (list, chat) => { const c = list.filter((x) => x.method === 'setChatMenuButton' && String(x.params.chat_id) === String(chat)).pop(); return c && c.params.menu_button.web_app ? c.params.menu_button.web_app.url : c ? c.params.menu_button.type : null; };
 const waitFor = async (fn, ms = 6000, step = 100) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await fn(); if (v) return v; await sleep(step); } return null; };
 const uuid = () => require('crypto').randomUUID();
 const sql = async (q, p = []) => ctl(`/__sql?q=${encodeURIComponent(q)}&p=${encodeURIComponent(JSON.stringify(p))}`);
@@ -29,7 +32,7 @@ const sql = async (q, p = []) => ctl(`/__sql?q=${encodeURIComponent(q)}&p=${enco
   ok('S1.5 sana noto\'g\'ri -> 400', (await own(initA, '/save', { wedding: { ...W, date: '12.06.2027' } })).s === 400);
   let r = await own(initA, '/save', { wedding: W });
   const code = r.b.wedding && r.b.wedding.code;
-  ok('S1.6 yaratildi (201), egasi, nashr qilinmagan, havola t.me/<bot>?start=w_<kod>', r.s === 201 && r.b.role === 'owner' && r.b.wedding.published === false && r.b.links.general === `https://t.me/toygabot?start=w_${code}`, r);
+  ok('S1.6 yaratildi (201), egasi, nashr qilinmagan, havola t.me/<bot>?startapp=w_<kod>', r.s === 201 && r.b.role === 'owner' && r.b.wedding.published === false && r.b.links.general === `https://t.me/toygabot?startapp=w_${code}`, r);
   ok('S1.7 shablon/shrift saqlandi, tema shablon palitrasidan', r.b.wedding.template === 't04' && r.b.wedding.font === 'grand' && r.b.wedding.theme.id === 'midnight-gold' && r.b.wedding.theme.bg === '#14161f', r.b.wedding);
   let ver = r.b.wedding.version;
   r = await own(initA, '/save', { wedding: { ...W, bride: 'Malika-2' }, base: ver });
@@ -86,15 +89,14 @@ const sql = async (q, p = []) => ctl(`/__sql?q=${encodeURIComponent(q)}&p=${enco
   ok('S2.9 private: umumiy havola 403', (await get(`/api/invite/w/${code}`)).s === 403 && (await get(`/api/invite/w/${code}`)).b.error === 'private');
   ok('S2.10 private: shaxsiy havola ishlaydi', (await get(`/api/invite/g/${guest1.token}`)).s === 200);
   const botPriv = await ctl(`/__start?chat=300&payload=w_${code}`);
-  ok('S2.11 private: bot umumiy kodda tugma bermaydi', botPriv.length === 1 && !botPriv[0].opts && /махфий|приватн/.test(botPriv[0].text), botPriv);
+  ok('S2.11 bot /start: shu chatning menyu tugmasi taklifnomaga (?w=), xabar yo\'q', menuUrl(botPriv, 300).endsWith(`/app/?w=${code}`) && (await messages()).length === 0, botPriv);
   const botG = await ctl(`/__start?chat=300&payload=g_${guest1.token}`);
-  const gUrl = botG[0] && botG[0].opts && botG[0].opts.reply_markup.inline_keyboard[0][0].web_app.url;
-  ok('S2.12 bot shaxsiy havolada ?g=<token> tugmasi', gUrl && gUrl.endsWith(`/?g=${guest1.token}`), botG);
+  ok('S2.12 shaxsiy havolada menyu tugmasi ?g=<token>', menuUrl(botG, 300).endsWith(`/app/?g=${guest1.token}`), botG);
   const rsvpPriv = await post('/api/rsvp', { guestName: 'X', status: 'yes', weddingCode: code, tgInitData: initG2, clientId: uuid() });
   ok('S2.13 private: umumiy kod bilan RSVP 403', rsvpPriv.s === 403);
-  const rd = await own(await sign(105, 'Draft'), '/save', { wedding: { ...W, groom: 'D', bride: 'R' } });
-  const botDraft = await ctl(`/__start?chat=301&payload=w_${rd.b.wedding.code}`);
-  ok('S2.14 nashr qilinmagan to\'y: bot "hali e\'lon qilinmagan" deydi', botDraft.length === 1 && !botDraft[0].opts, botDraft);
+  const clear = await ctl('/__start?chat=301');
+  const del = clear.find((x) => x.method === 'deleteMessages');
+  ok('S2.14 /start chat tarixini tozalaydi (deleteMessages), hech narsa yozmaydi', del && String(del.params.chat_id) === '301' && del.params.message_ids.length > 0 && del.params.message_ids.length <= 100 && (await messages()).length === 0, clear);
   await own(initA, '/save', { wedding: { ...W, visibility: 'public', content: c }, base: ver });
   ver = (await own(initA, '/me')).b.wedding.version;
   ok('S2.15 public\'ga qaytarilgach umumiy havola yana ochiladi', (await get(`/api/invite/w/${code}`)).s === 200);
@@ -157,25 +159,25 @@ const sql = async (q, p = []) => ctl(`/__sql?q=${encodeURIComponent(q)}&p=${enco
   ok('S4.3 import: 3 ta yaratildi, 1 qator o\'tkazildi, guruhlar avto', imp.created === 3 && imp.skipped === 1, imp);
   let list = (await own(initA, '/guests/list')).b;
   ok('S4.4 ro\'yxat: 5 mehmon, 3 guruh (Oila, Do\'stlar, Hamkasblar)', list.guests.length === 5 && list.groups.length === 3, [list.guests.length, list.groups.map((x) => x.name)]);
-  ok('S4.5 har mehmonda to\'liq shaxsiy havola', list.guests.every((g) => g.link === `https://t.me/toygabot?start=g_${g.token}`));
+  ok('S4.5 har mehmonda to\'liq shaxsiy havola', list.guests.every((g) => g.link === `https://t.me/toygabot?startapp=g_${g.token}`));
   ok('S4.6 statistika: jami 5, javobsiz 5, taklif etilgan kishi', list.stats.total === 5 && list.stats.pending === 5 && list.stats.invitedPeople === 2 + 1 + 3 + 1 + 2, list.stats);
   const xdel = list.guests.find((g) => g.name.startsWith('Sardor'));
   ok('S4.7 B A\'ning mehmonini o\'chira olmaydi', (await own(initB, '/guests/delete', { id: xdel.id })).b.ok === false);
   ok('S4.8 A o\'chirdi', (await own(initA, '/guests/delete', { id: xdel.id })).b.ok === true);
-  const nA = (await sentTo(A)).length;
   r = await own(initA, '/guests/export');
-  const doc = await waitFor(async () => (await sentTo(A)).find((m) => m.document));
-  ok('S4.9 eksport: CSV fayl A chatiga botdan yetkazildi', r.s === 200 && r.b.queued && doc && doc.filename.endsWith('.csv') && doc.bytes > 50, doc);
-  ok('S4.10 CSV: BOM, sarlavha, shaxsiy havola, formula-injection himoyasi', doc.content.startsWith('﻿Name,Group') && /start=g_/.test(doc.content) && doc.content.includes("'=HYPERLINK") , doc.content.slice(0, 200));
+  ok('S4.9 eksport ilovaning o\'zida: fayl nomi, matn va vaqtinchalik havola; chatga hech narsa ketmaydi', r.s === 200 && r.b.filename.endsWith('.csv') && r.b.rows === 4 && /^\/api\/owner\/export\//.test(r.b.url) && (await messages()).length === 0, r.b);
+  const dl = await fetch(API + r.b.url); const dlText = Buffer.from(await dl.arrayBuffer()).toString('utf8');
+  ok('S4.10 CSV yuklab olinadi: attachment, BOM, shaxsiy havola, formula-injection himoyasi', dl.status === 200 && /attachment/.test(dl.headers.get('content-disposition')) && dlText.startsWith('\ufeffName,Group') && /startapp=g_/.test(dlText) && dlText.includes("'=HYPERLINK"), dlText.slice(0, 200));
+  ok('S4.11 buzilgan havola bilan yuklab bo\'lmaydi (404)', (await fetch(API + r.b.url + 'x')).status === 404);
 
   // ===== S5. Mehmon oqimi =====
-  const nOwner0 = (await sentTo(A)).length;
   ok('S5.1 imzosiz "view" hisobga olinmaydi (204, hodisa yo\'q)', (await post('/api/invite/view', { token: guest1.token })).s === 204);
   ok('S5.2 imzolangan mehmon ochdi (204)', (await post('/api/invite/view', { token: guest1.token, tgInitData: initG1 })).s === 204);
+  await post('/api/invite/view', { token: guest1.token, tgInitData: initA }); // egasi o'z havolasini tekshirdi
   await post('/api/invite/view', { token: guest1.token, tgInitData: initG1 });
-  const opened = await waitFor(async () => (await sentTo(A)).filter((m) => /очди/.test(m.text || '')).length >= 1);
-  await sleep(600);
-  ok('S5.3 egasiga "ochdi" xabari FAQAT bir marta (ikkinchi ochilishda yo\'q)', opened && (await sentTo(A)).filter((m) => /Gulnoza/.test(m.text || '') && /очди/.test(m.text)).length === 1);
+  await sleep(400);
+  const seen = (await own(initA, '/activity')).b.events.filter((e) => e.type === 'open');
+  ok('S5.3 ochilish ilova lentasida ko\'rinadi; egasining o\'z ochishi hisobga kirmaydi; chatga xabar yo\'q', seen.length === 2 && seen.every((e) => e.meta.name === 'Gulnoza') && (await messages()).length === 0, seen);
   list = (await own(initA, '/guests/list')).b;
   const gg = list.guests.find((g) => g.id === guest1.id);
   ok('S5.4 mehmon holati: ochgan, 2 marta', gg.opened && gg.openCount === 2, gg);
@@ -184,8 +186,8 @@ const sql = async (q, p = []) => ctl(`/__sql?q=${encodeURIComponent(q)}&p=${enco
 
   r = await post('/api/rsvp', { guestName: 'Gulnoza', status: 'yes', guestCount: 9, language: 'uz', guestToken: guest1.token, tgInitData: initG1, clientId: uuid(), comment: 'Kelaman!' });
   ok('S5.5 shaxsiy havola bilan RSVP (201), joy mehmonga ajratilgan 2 bilan cheklandi', r.s === 201 && r.b.data.guest_count === 2 && r.b.data.guest_id === guest1.id, r);
-  const got = await waitFor(async () => (await sentTo(A)).find((m) => /Gulnoza/.test(m.text || '') && /Келаман/.test(m.text)));
-  ok('S5.6 egasiga RSVP xabari (№ bilan, nik bilan)', got && /№\d+/.test(got.text) && /@gul/.test(got.text), got);
+  const ev = (await own(initA, '/activity')).b.events.find((e) => e.type === 'rsvp');
+  ok('S5.6 RSVP ilova bildirishnomalarida (ism, son); chatga xabar yo\'q', ev && ev.meta.name === 'Gulnoza' && ev.meta.count === 2 && (await messages()).length === 0, ev);
   list = (await own(initA, '/guests/list')).b;
   ok('S5.7 ro\'yxatda javob ko\'rinadi', list.guests.find((g) => g.id === guest1.id).rsvp.status === 'yes' && list.stats.yes === 1 && list.stats.people === 2 && list.stats.answered === 1, list.stats);
   ok('S5.8 noto\'g\'ri token -> 404', (await post('/api/rsvp', { guestName: 'X', status: 'yes', guestToken: 'nope-nope-1', tgInitData: initG1 })).s === 404);
@@ -210,9 +212,9 @@ const sql = async (q, p = []) => ctl(`/__sql?q=${encodeURIComponent(q)}&p=${enco
   ok('S6.1 hammuallif taklifi: faqat egasi (B o\'z to\'yida egasi — boshqa to\'y)', (await own(initC, '/cohost/invite')).s === 404);
   const invite = (await own(initA, '/cohost/invite')).b;
   const ctoken = invite.link.split('c_')[1];
-  ok('S6.2 taklif havolasi t.me/<bot>?start=c_<token>', /^https:\/\/t\.me\/toygabot\?start=c_/.test(invite.link) && ctoken.length >= 8);
+  ok('S6.2 taklif havolasi t.me/<bot>?startapp=c_<token>', /^https:\/\/t\.me\/toygabot\?startapp=c_/.test(invite.link) && ctoken.length >= 8);
   const botC = await ctl(`/__start?chat=${C}&payload=c_${ctoken}`);
-  ok('S6.3 bot hammuallif taklifida ?c=<token> tugmasi', botC[0].opts && botC[0].opts.reply_markup.inline_keyboard[0][0].web_app.url.endsWith(`/?c=${ctoken}`), botC);
+  ok('S6.3 bot hammuallif taklifida menyu tugmasi ?c=<token>', menuUrl(botC, C).endsWith(`/app/?c=${ctoken}`), botC);
   const info = await post('/api/cohost/info', { tgInitData: initC, token: ctoken });
   ok('S6.4 taklif ma\'lumoti (to\'y ismlari)', info.s === 200 && info.b.groom === 'Aziz', info);
   ok('S6.5 A o\'z taklifini qabul qila olmaydi (allaqachon a\'zo) 409', (await post('/api/cohost/accept', { tgInitData: initA, token: ctoken })).s === 409);
@@ -228,74 +230,35 @@ const sql = async (q, p = []) => ctl(`/__sql?q=${encodeURIComponent(q)}&p=${enco
   ok('S6.12 hammuallif nashrni boshqara olmaydi (403)', (await own(initC, '/publish', { published: false })).s === 403);
   ok('S6.13 hammuallif yangi hammuallif taklif qila olmaydi (403)', (await own(initC, '/cohost/invite')).s === 403);
   ok('S6.14 hammuallif mehmonlarni ko\'radi va qo\'sha oladi', (await own(initC, '/guests/list')).b.guests.length === 4 && (await own(initC, '/guests/save', { name: 'Cohost mehmon' })).s === 201);
-  const nA2 = (await sentTo(A)).length, nC2 = (await sentTo(C)).length;
+  const lastA = (await own(initA, '/activity')).b.events[0].id;
   await post('/api/rsvp', { guestName: 'Ikki xabar', status: 'yes', weddingCode: code, tgInitData: initG2, clientId: uuid() });
-  ok('S6.15 yangi RSVP ikkala a\'zoga (egasi + hammuallif) yetkazildi', await waitFor(async () => (await sentTo(A)).length > nA2 && (await sentTo(C)).length > nC2));
+  const newA = (await own(initA, '/activity', { since: lastA })).b.events, newC = (await own(initC, '/activity', { since: lastA })).b.events;
+  ok('S6.15 yangi RSVP egasi va hammuallif ilovasida ko\'rinadi', newA.length === 1 && newC.length === 1, [newA, newC]);
   ver = (await own(initA, '/me')).b.wedding.version;
   ok('S6.16 egasi hammuallifni olib tashladi', (await own(initA, '/cohost/remove', { tgId: C })).b.ok === true && (await own(initC, '/me')).b.wedding === null);
   ok('S6.17 egasini olib tashlab bo\'lmaydi', (await own(initA, '/cohost/remove', { tgId: A })).b.ok === false);
 
   // ===== S7. Analitika va lenta =====
   const an = (await own(initA, '/analytics', { days: 14 })).b;
-  ok('S7.1 analitika: havola bosishlar (bot), ochilishlar, javoblar', an.totals.linkStarts >= 2 && an.totals.opens >= 3 && an.totals.rsvps >= 3, an.totals);
+  ok('S7.1 analitika: ochilishlar va javoblar', an.totals.opens >= 3 && an.totals.rsvps >= 3, an.totals);
   ok('S7.2 unikal foydalanuvchilar to\'g\'ri (Gulnoza 2 marta ochdi — 1 unikal)', an.unique.opens >= 2 && an.unique.opens < an.totals.opens, [an.unique, an.totals]);
   ok('S7.3 14 kunlik grafik, bugungi kunda ma\'lumot bor', an.perDay.length === 14 && an.perDay[13].open >= 3, an.perDay[13]);
-  ok('S7.4 voronka (boshlash → ochish → javob) va mehmonlar bo\'yicha', an.funnel.opens >= 2 && an.guests.total >= 4 && an.guests.opened >= 1 && an.guests.yes === 1, an);
+  ok('S7.4 voronka (taklif → ochish → javob) va mehmonlar bo\'yicha', an.funnel.invited === an.guests.total && an.funnel.opens >= 1 && an.guests.total >= 4 && an.guests.opened >= 1 && an.guests.yes === 1, an);
   ok('S7.5 guruhlar bo\'yicha statistika', an.byGroup.some((g) => g.name === 'Oila' && g.total === 1 && g.yes === 1), an.byGroup);
   const act = (await own(initA, '/activity')).b.events;
-  ok('S7.6 real-time lenta: eng yangisi birinchi, turlari: open/rsvp/link_start', act.length >= 5 && act[0].id > act[act.length - 1].id && ['open', 'rsvp', 'link_start'].every((t) => act.some((e) => e.type === t)), act.map((e) => e.type));
+  ok('S7.6 real-time lenta: eng yangisi birinchi, turlari: open/rsvp/cohost', act.length >= 5 && act[0].id > act[act.length - 1].id && ['open', 'rsvp', 'cohost'].every((t) => act.some((e) => e.type === t)), act.map((e) => e.type));
   ok('S7.7 lenta since bilan faqat yangilarini beradi', (await own(initA, '/activity', { since: act[0].id })).b.events.length === 0);
   ok('S7.8 B A\'ning lentasini ko\'rmaydi', !(await own(initB, '/activity')).b.events.some((e) => act.some((a) => a.id === e.id)));
 
-  // ===== S9. Eslatmalar =====
-  const t0 = Date.parse('2027-06-12T09:00:00.000Z');
-  const at = (ms) => new Date(t0 - ms).toISOString();
-  const H = 3600 * 1000, D = 24 * H;
-  // G1 allaqachon "keladi" (shaxsiy havola, tg ma'lum). G2 "Ikki xabar" ommaviy "keladi". Javobsiz: Karim (tg ma'lum bo'ladi), Lola (noma'lum)
-  const karim = (await own(initA, '/guests/list')).b.guests.find((g) => g.name === 'Karim');
-  await post('/api/invite/view', { token: karim.token, tgInitData: await sign(203, 'Karim', 'karim', 'ru') });
-  await sleep(300);
-  const nG1 = (await sentTo(G1)).length, nA3 = (await sentTo(A)).length, nK = (await sentTo(203)).length;
-  r = await ctl(`/__remind?now=${encodeURIComponent(at(20 * D))}`);
-  ok('S9.1 oyna tashqarisida (20 kun) hech narsa yuborilmaydi', r.queued === 0, r);
-  r = await ctl(`/__remind?now=${encodeURIComponent(at(7 * D - H))}`);
-  ok('S9.2 7 kun qolganda: mehmonlarga + javobsizlarga + egasiga eslatma navbatga qo\'yildi', r.queued >= 4, r);
-  const rem7 = await waitFor(async () => (await sentTo(G1)).length > nG1);
-  const m7 = (await sentTo(G1)).slice(nG1).pop();
-  ok('S9.3 "keladi" degan mehmon (uz) 7 kunlik eslatma oldi: o\'z tilida, sana va joy bilan', rem7 && /7 kun/.test(m7.text) && /12-iyun, 2027/.test(m7.text) && /14:00/.test(m7.text), m7);
-  ok('S9.4 eslatmada taklifnomani ochish tugmasi (shaxsiy havola ?g=)', m7.opts && m7.opts.reply_markup && /\/\?g=/.test(m7.opts.reply_markup.inline_keyboard[0][0].web_app.url), m7.opts);
-  const kmsg = await waitFor(async () => (await sentTo(203)).length > nK);
-  ok('S9.5 javob bermagan (tg ma\'lum) mehmonga "iltimos javob bering" (ru)', kmsg && /подтвердите/.test((await sentTo(203)).slice(nK).pop().text));
-  const own7 = await waitFor(async () => (await sentTo(A)).slice(nA3).find((m) => /ҳали жавоб бермаган/.test(m.text || '')));
-  ok('S9.6 egasiga hisobot: nechta mehmon javob bermagan', own7 && /\d+ та меҳмон/.test(own7.text), own7);
-  const before = (await ctl('/__sent')).length;
-  r = await ctl(`/__remind?now=${encodeURIComponent(at(7 * D - H))}`);
-  await sleep(700);
-  ok('S9.7 qayta ishga tushirish dublikat yaratmaydi (dedupe)', r.queued === 0 && (await ctl('/__sent')).length === before, r);
-  r = await ctl(`/__remind?now=${encodeURIComponent(at(1 * D - H))}`);
-  ok('S9.8 1 kun qolganda "ertaga" eslatmasi', r.queued >= 1 && await waitFor(async () => (await sentTo(G1)).some((m) => /ertaga/.test(m.text || ''))), r);
-  r = await ctl(`/__remind?now=${encodeURIComponent(at(2 * H))}`);
-  ok('S9.9 3 soat qolganda eslatma', r.queued >= 1 && await waitFor(async () => (await sentTo(G1)).some((m) => /3 soat/.test(m.text || ''))), r);
-  r = await ctl(`/__remind?now=${encodeURIComponent(new Date(t0 + H).toISOString())}`);
-  ok('S9.10 to\'y boshlangach eslatma yo\'q', r.queued === 0);
-  // sozlama o'chirilgan: yangi to'y (B) — eslatmalar o'chirilgan
-  const wB = (await own(initB, '/me')).b.wedding;
-  await own(initB, '/publish', { published: true });
-  await own(initB, '/save', { wedding: { ...wB, startsAt: '2027-06-12T09:00:00.000Z', settings: { reminders: { guestD7: false, guestD1: false, guestH3: false, pendingD14: false, pendingD7: false } } }, force: true });
-  await post('/api/rsvp', { guestName: 'B mehmon', status: 'yes', weddingCode: wB.code, tgInitData: initG1, clientId: uuid() });
-  const nG1b = (await sentTo(G1)).length;
-  await ctl(`/__remind?now=${encodeURIComponent(at(7 * D - H))}`);
-  await sleep(800);
-  ok('S9.11 sozlamada o\'chirilgan eslatmalar yuborilmaydi', (await sentTo(G1)).filter((m) => /Boris|Lola/.test(m.text || '') && /7 kun/.test(m.text)).length === 0);
-
-  // ===== S10. Eski browser oqimi buzilmagan =====
-  const nAdmin = (await sentTo(999)).length;
+  // ===== S10. Eski browser oqimi va bot =====
   r = await post('/api/rsvp', { guestName: 'Browser Guest', status: 'no', language: 'uz' });
   ok('S10.1 eski RSVP (kodsiz) -> 201, wedding_id yo\'q', r.s === 201 && r.b.data.wedding_id === null, r);
-  ok('S10.2 xabar ADMIN_CHAT_ID\'ga ketdi', await waitFor(async () => (await sentTo(999)).length === nAdmin + 1));
   const st = await ctl('/__start?chat=500');
-  ok('S10.3 parametrsiz /start -> Mini App tugmasi (rol tanlash)', st.length === 1 && /\/app\/$/.test(st[0].opts.reply_markup.inline_keyboard[0][0].web_app.url), st);
-  ok('S10.4 /app/ bitta sahifa (shu paytda index.html tayyor bo\'lsa)', (await get('/app/')).s === 200);
+  ok('S10.3 parametrsiz /start -> menyu tugmasi standart holatga (rol tanlash)', menuUrl(st, 500) === 'default', st);
+  const boot = await calls();
+  ok('S10.4 bot sozlamasi: umumiy menyu tugmasi ilovani ochadi', boot.some((x) => x.method === 'setChatMenuButton' && !x.params.chat_id && /\/app\/$/.test(x.params.menu_button.web_app.url)), boot.slice(0, 5));
+  ok('S10.5 butun sinov davomida chatga BIRORTA ham xabar yuborilmadi', (await messages()).length === 0, await messages());
+  ok('S10.6 /app/ va /ready ishlaydi', (await get('/app/')).s === 200 && (await get('/ready')).s === 200);
 
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

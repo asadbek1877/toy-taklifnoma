@@ -2,9 +2,9 @@
 <html lang="uz">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="color-scheme" content="light" />
-  <meta name="theme-color" content="#fbf8f2" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="light dark" />
+  <meta name="theme-color" content="#f2f1ee" />
   <title>Taklifnoma</title>
 
   <!-- Telegram Mini App SDK: sinxron — keyingi skriptlar tayyor Telegram.WebApp'ni ko'radi -->
@@ -16,7 +16,7 @@
       var qs = new URLSearchParams(location.search);
       var isDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
       // Faqat localhost'da ?api=... bilan boshqa backend'ga ulanish mumkin (sinov uchun)
-      window.BACKEND_URL = (isDev && qs.get('api')) || 'https://toy-taklifnoma.onrender.com';
+      window.BACKEND_URL = (isDev && qs.get('api')) || ''; // ilova va API bitta serverda
       var tg = window.Telegram && window.Telegram.WebApp;
       var sp = tg && tg.initDataUnsafe && tg.initDataUnsafe.start_param;
       // ?w=<kod> (umumiy), ?g=<token> (shaxsiy), ?c=<token> (hammuallif); yoki to'g'ridan-to'g'ri startapp=w_/g_/c_
@@ -59,7 +59,7 @@
   <!-- Xabar (xato / private / topilmadi) -->
   <div class="view view-center" id="v-message">
     <div class="card glass msg-card">
-      <div class="big" id="msg-ico">💌</div>
+      <div class="big" id="msg-ico" aria-hidden="true"></div>
       <h2 id="msg-title"></h2>
       <p class="muted" id="msg-text"></p>
       <button class="btn ghost" id="msg-btn" type="button" hidden style="margin-top:18px"></button>
@@ -72,14 +72,14 @@
     <div class="gate-wrap">
       <div class="gate-brand" data-i18n="brand">To`yga keling</div>
       <div class="gate-sub" data-i18n="gate.lang">Tilni tanlang</div>
-      <div class="gate-langs" id="gate-langs">
+      <div class="gate-langs glass" id="gate-langs">
         <button type="button" data-lang="uz">O'zbekcha</button>
         <button type="button" data-lang="ru">Русский</button>
       </div>
       <div class="gate-sub" data-i18n="gate.music">Musiqa bilanmi?</div>
       <div class="gate-music">
-        <button type="button" class="gate-card" id="gate-on"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span data-i18n="gate.on">Musiqa bilan</span></button>
-        <button type="button" class="gate-card" id="gate-off"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg><span data-i18n="gate.off">Musiqasiz</span></button>
+        <button type="button" class="gate-card glass" id="gate-on"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg><span data-i18n="gate.on">Musiqa bilan</span></button>
+        <button type="button" class="gate-card glass" id="gate-off"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4z"/><path d="M22 9l-6 6M16 9l6 6"/></svg><span data-i18n="gate.off">Musiqasiz</span></button>
       </div>
     </div>
   </div>
@@ -99,16 +99,15 @@
   <!-- Rol tanlash -->
   <div class="view view-center" id="v-role">
     <div class="role-wrap">
-      <div class="role-brand"><svg viewBox="0 0 64 56" width="46" height="40" fill="none" stroke="#b9833a" stroke-width="2.4"><circle cx="24" cy="36" r="14"/><circle cx="40" cy="36" r="14"/><path d="M32 12c-2.2-3.4-7.6-2-7.6 2 0 3 4.6 5.6 7.6 8 3-2.4 7.6-5 7.6-8 0-4-5.4-5.4-7.6-2z" fill="#e9a3a8" stroke="#c76a74" stroke-width="1.6"/></svg><span data-i18n="brand">To`yga keling</span></div>
+      <div class="role-brand" data-i18n="brand">To`yga keling</div>
       <h1 class="role-title" data-i18n="role.title">To'y egasimisiz yoki mehmon?</h1>
-      <div class="role-sep"><i></i><svg viewBox="0 0 24 24" width="16" height="16" fill="#e08a95"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5.5 6 5.5c2 0 3.3 1.2 4 2.4.7-1.2 2-2.4 4-2.4 3 0 4.8 3.1 3.5 6.3C19.5 16.4 12 21 12 21z"/></svg><i></i></div>
-      <button type="button" class="role-card glass" id="role-owner">
-        <span class="ico"><svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><defs><linearGradient id="gd1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f6dc9a"/><stop offset=".5" stop-color="#c9953f"/><stop offset="1" stop-color="#8f6420"/></linearGradient><linearGradient id="gd2" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#bfe3ff"/><stop offset="1" stop-color="#7fb4e6"/></linearGradient></defs><circle cx="24" cy="29" r="12.5" fill="none" stroke="url(#gd1)" stroke-width="4.4"/><circle cx="24" cy="29" r="12.5" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="1" transform="translate(-.8 -.8)"/><path d="M18.5 9.5h11l4 5-9.5 10.5L14.500 14.500z" fill="url(#gd2)" stroke="#6f9fd0" stroke-width="1" stroke-linejoin="round"/><path d="M14.500 14.500h19M20.500 9.500l3.500 5 3.500-5M24 24.500l-3.500-10M24 24.500l3.500-10" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width=".9" stroke-linejoin="round"/></svg></span>
+      <button type="button" class="role-card" id="role-owner">
+        <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.376 3.622a1 1 0 0 1 3.002 3.002L7.368 18.635a2 2 0 0 1-.855.506l-2.872.838a.5.5 0 0 1-.62-.62l.838-2.872a2 2 0 0 1 .506-.854z"/></svg></span>
         <span class="txt"><b data-i18n="role.owner">Men to'y egasiman</b><span class="d" id="role-owner-d" data-i18n="role.ownerDesc">Taklifnoma yarating va mehmonlarga yuboring</span></span>
         <span class="chev"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
       </button>
-      <button type="button" class="role-card glass" id="role-guest">
-        <span class="ico"><svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><defs><linearGradient id="gf1" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#d9c08a" stop-opacity=".9"/></linearGradient><linearGradient id="gf2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7e3a6"/><stop offset="1" stop-color="#d9a64b"/></linearGradient></defs><g transform="rotate(-14 17 24)"><path d="M10.500 6h13l-1.200 15c-.3 3.600-2.300 5.600-5.300 5.600s-5-2-5.300-5.600z" fill="url(#gf1)" stroke="#b88a3e" stroke-width="1.2"/><path d="M11.600 14h10.800l-.7 7.200c-.3 3-2 4.500-4.700 4.500s-4.400-1.500-4.700-4.500z" fill="url(#gf2)" opacity=".9"/><path d="M17 26.600V38M12 38.500h10" stroke="#b88a3e" stroke-width="1.6" stroke-linecap="round" fill="none"/></g><g transform="rotate(14 31 24)"><path d="M24.500 6h13l-1.200 15c-.3 3.600-2.300 5.600-5.300 5.600s-5-2-5.300-5.600z" fill="url(#gf1)" stroke="#b88a3e" stroke-width="1.2"/><path d="M25.600 14h10.800l-.7 7.200c-.3 3-2 4.500-4.700 4.500s-4.400-1.500-4.700-4.500z" fill="url(#gf2)" opacity=".9"/><path d="M31 26.600V38M26 38.500h10" stroke="#b88a3e" stroke-width="1.6" stroke-linecap="round" fill="none"/></g><circle cx="24" cy="9" r="1.3" fill="#fff"/><circle cx="20" cy="5" r=".9" fill="#f6dc9a"/><circle cx="28.500" cy="4.500" r=".9" fill="#fff"/></svg></span>
+      <button type="button" class="role-card" id="role-guest">
+        <span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/></svg></span>
         <span class="txt"><b data-i18n="role.guest">Men mehmonman</b><span class="d" data-i18n="role.guestDesc">Taklifnoma havolasi orqali oching</span></span>
         <span class="chev"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></span>
       </button>
@@ -118,7 +117,7 @@
   <!-- Hammuallif taklifini qabul qilish -->
   <div class="view view-center" id="v-cohost">
     <div class="card glass msg-card">
-      <div class="big">💑</div>
+      <div class="big" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></div>
       <h2 data-i18n="cohost.title">Hammuallif taklifi</h2>
       <p class="muted" id="cohost-text"></p>
       <button class="btn primary" id="cohost-accept" type="button" style="margin-top:18px" data-i18n="cohost.accept">Qabul qilish</button>

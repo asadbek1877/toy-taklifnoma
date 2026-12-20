@@ -10,14 +10,14 @@ const router = express.Router();
 const cohost = express.Router();
 const CATALOG = require('../../public/templates.js');
 const store = require('../store');
-const outbox = require('../outbox');
 const db = require('../db');
-const notify = require('../notify');
 const { startLink } = require('../bot');
 const { cleanWedding, cleanContent, cleanSettings, clip } = require('../validate');
 const { requireUser, requireMember, wrap } = require('../auth');
 
 const MAX_GUESTS = 500;
+// Bazadagi id: musbat butun son (aks holda PostgreSQL xato beradi va 500 qaytardi)
+const intId = (v, max = 2147483647) => { const n = Number(v); return Number.isInteger(n) && n > 0 && n <= max ? n : null; };
 
 // ---------- yordamchilar ----------
 const version = (row) => new Date(row.updated_at).getTime();
@@ -121,7 +121,8 @@ router.post('/publish', wrap(async (req, res) => {
 const guestInput = async (m, b) => {
   const name = clip(b.name, 80);
   if (!name) return { error: 'name_required' };
-  const groupId = b.groupId ? Number(b.groupId) : null;
+  const groupId = b.groupId ? intId(b.groupId) : null;
+  if (b.groupId && !groupId) return { error: 'bad_group' };
   if (groupId && !(await store.groupBelongs(m.wedding.id, groupId))) return { error: 'bad_group' };
   return { value: { name, groupId, maxParty: Math.min(Math.max(parseInt(b.maxParty, 10) || 1, 1), 20), phone: clip(b.phone, 30), note: clip(b.note, 200) } };
 };
@@ -156,7 +157,8 @@ router.post('/guests/save', wrap(async (req, res) => {
   const { value, error } = await guestInput(m, req.body);
   if (error) return res.status(400).json({ error });
   if (req.body.id) {
-    const ok = await store.updateGuest(m.wedding.id, Number(req.body.id), value);
+    const id = intId(req.body.id);
+    const ok = id && (await store.updateGuest(m.wedding.id, id, value));
     return ok ? res.json({ ok: true }) : res.status(404).json({ error: 'not_found' });
   }
   if ((await store.guestCount(m.wedding.id)) >= MAX_GUESTS) return res.status(409).json({ error: 'limit' });
@@ -166,7 +168,8 @@ router.post('/guests/save', wrap(async (req, res) => {
 router.post('/guests/delete', wrap(async (req, res) => {
   const m = await requireMember(req, res);
   if (!m) return;
-  res.json({ ok: await store.deleteGuest(m.wedding.id, Number(req.body.id)) });
+  const id = intId(req.body.id);
+  res.json({ ok: !!id && (await store.deleteGuest(m.wedding.id, id)) });
 }));
 
 // Ommaviy import: har qatorda "Ism; Guruh; Kishi soni" (ajratgich: ; , yoki tab). Guruhlar avtomatik yaratiladi.
@@ -198,26 +201,39 @@ router.post('/groups/save', wrap(async (req, res) => {
   if (!m) return;
   const name = clip(req.body.name, 40);
   if (!name) return res.status(400).json({ error: 'name_required' });
-  const g = await store.saveGroup(m.wedding.id, { id: req.body.id ? Number(req.body.id) : null, name, emoji: clip(req.body.emoji, 8) });
+  if (req.body.id && !intId(req.body.id)) return res.status(404).json({ error: 'not_found' });
+  const g = await store.saveGroup(m.wedding.id, { id: intId(req.body.id), name, emoji: clip(req.body.emoji, 8) });
   g ? res.json({ group: g }) : res.status(404).json({ error: 'not_found' });
 }));
 
 router.post('/groups/delete', wrap(async (req, res) => {
   const m = await requireMember(req, res);
   if (!m) return;
-  res.json({ ok: await store.deleteGroup(m.wedding.id, Number(req.body.id)) });
+  const id = intId(req.body.id);
+  res.json({ ok: !!id && (await store.deleteGroup(m.wedding.id, id)) });
 }));
 
-// CSV eksport: fayl so'rovchining Telegram chatiga botdan yuboriladi (mobil WebView'da yuklab olishdan ishonchliroq)
+// CSV eksport: fayl ilovaning o'zidan yuklab olinadi (Telegram chatiga hech narsa yuborilmaydi).
+// Yuklab olish havolasi imzolangan va 5 daqiqa amal qiladi — brauzer/Telegram yuklovchisi sarlavha yubora olmaydi.
+const exportKey = () => crypto.createHmac('sha256', 'csv-export').update(process.env.TELEGRAM_BOT_TOKEN || '').digest();
+const signExport = (weddingId) => {
+  const body = `${weddingId}.${Date.now() + 5 * 60 * 1000}`;
+  return `${body}.${crypto.createHmac('sha256', exportKey()).update(body).digest('base64url')}`;
+};
+function readExport(token) {
+  const [id, exp, mac] = String(token).split('.');
+  const good = crypto.createHmac('sha256', exportKey()).update(`${id}.${exp}`).digest('base64url');
+  if (!mac || mac.length !== good.length || !crypto.timingSafeEqual(Buffer.from(mac), Buffer.from(good))) return null;
+  return Date.now() < Number(exp) ? intId(id) : null;
+}
+
 const csvCell = (v) => {
   let s = v == null ? '' : String(v);
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s; // CSV/Excel formula injection'dan himoya
   return /[",;\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
-router.post('/guests/export', wrap(async (req, res) => {
-  const m = await requireMember(req, res);
-  if (!m) return;
-  const { guests, groups } = await guestsPayload(m.wedding.id);
+async function guestsCsv(wedding) {
+  const { guests, groups } = await guestsPayload(wedding.id);
   const gname = new Map(groups.map((g) => [g.id, g.name]));
   const base = (await startLink('g', 'X')).slice(0, -1);
   const head = ['Name', 'Group', 'Status', 'People', 'Max party', 'Comment', 'Phone', 'Opened', 'Personal link'];
@@ -225,14 +241,25 @@ router.post('/guests/export', wrap(async (req, res) => {
     g.name, gname.get(g.groupId) || '', g.rsvp ? (g.rsvp.status === 'yes' ? 'coming' : 'declined') : 'no answer',
     g.rsvp && g.rsvp.status === 'yes' ? g.rsvp.count : '', g.maxParty, g.rsvp ? g.rsvp.comment || '' : '', g.phone || '', g.opened ? 'yes' : 'no', base + g.token,
   ]);
-  const csv = '﻿' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n');
-  const id = await outbox.enqueue(db.pool, {
-    type: 'export', chatId: m.user.id, dedupeKey: `export:${crypto.randomUUID()}`,
-    text: `📥 ${m.wedding.groom} & ${m.wedding.bride} — mehmonlar (${guests.length})`,
-    document: { filename: `guests-${m.wedding.code}.csv`, contentBase64: Buffer.from(csv, 'utf8').toString('base64') },
-  });
-  outbox.kick();
-  res.json({ queued: !!id, rows: guests.length });
+  return {
+    filename: `guests-${wedding.code.replace(/[^\w-]/g, '')}.csv`,
+    csv: '\uFEFF' + [head, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n'),
+    rows: guests.length,
+  };
+}
+
+router.post('/guests/export', wrap(async (req, res) => {
+  const m = await requireMember(req, res);
+  if (!m) return;
+  res.json({ ...(await guestsCsv(m.wedding)), url: `/api/owner/export/${signExport(m.wedding.id)}` });
+}));
+
+router.get('/export/:token', wrap(async (req, res) => {
+  const id = readExport(req.params.token);
+  const wedding = id && (await store.getWeddingRow(id));
+  if (!wedding) return res.status(404).json({ error: 'expired' });
+  const { filename, csv } = await guestsCsv(wedding);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="${filename}"`, 'Cache-Control': 'no-store' }).send(csv);
 }));
 
 // ---------- analitika va lenta ----------
@@ -246,7 +273,7 @@ router.post('/analytics', wrap(async (req, res) => {
 router.post('/gifts', wrap(async (req, res) => {
   const m = await requireMember(req, res);
   if (!m) return;
-  const r = await require('../db').pool.query("SELECT id, meta, created_at FROM events WHERE wedding_id = $1 AND type = 'gift' ORDER BY id DESC LIMIT 500", [m.wedding.id]);
+  const r = await db.pool.query("SELECT id, meta, created_at FROM events WHERE wedding_id = $1 AND type = 'gift' ORDER BY id DESC LIMIT 500", [m.wedding.id]);
   const gifts = r.rows.map((x) => { let meta = {}; try { meta = JSON.parse(x.meta || '{}'); } catch (e) { /* */ } return { id: Number(x.id), name: meta.name || '', username: meta.username || null, amount: Number(meta.amount) || 0, comment: meta.comment || '', at: x.created_at }; });
   res.json({ gifts, total: gifts.reduce((a, g) => a + g.amount, 0) });
 }));
@@ -287,7 +314,8 @@ router.post('/cohost/invite', wrap(async (req, res) => {
 router.post('/cohost/remove', wrap(async (req, res) => {
   const m = await requireMember(req, res, { owner: true });
   if (!m) return;
-  res.json({ ok: await store.removeCohost(m.wedding.id, Number(req.body.tgId)) });
+  const tgId = intId(req.body.tgId, Number.MAX_SAFE_INTEGER);
+  res.json({ ok: !!tgId && (await store.removeCohost(m.wedding.id, tgId)) });
 }));
 
 // Taklifni ko'rish va qabul qilish (har qanday imzolangan foydalanuvchi)
@@ -306,10 +334,6 @@ cohost.post('/accept', wrap(async (req, res) => {
   if (r.error) return res.status(r.error === 'already_member' ? 409 : 404).json({ error: r.error });
   const row = await store.getWeddingRow(r.weddingId);
   await store.logEvent({ weddingId: row.id, type: 'cohost', tgId: user.id, meta: { name: [user.first_name, user.last_name].filter(Boolean).join(' ') } });
-  await notify.toMembers(row, {
-    type: 'cohost', dedupeBase: `cohost:${user.id}`,
-    text: `💑 <b>${require('../messages').esc([user.first_name, user.last_name].filter(Boolean).join(' ') || 'Foydalanuvchi')}</b> hammuallif sifatida qo'shildi\n💒 ${notify.title(row)}`,
-  });
   res.json({ ok: true });
 }));
 

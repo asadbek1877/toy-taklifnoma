@@ -22,14 +22,21 @@
     if (name !== 'invite') delete document.body.dataset.invdark;
   }
 
+  // Xabar ekrani belgilari (chiziqli, bir uslubda)
+  const MSG_ICONS = {
+    lock: '<rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>',
+    mail: '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>',
+    offline: '<path d="M12 20h.01M8.5 16.4a5 5 0 0 1 7 0M5 12.9a10 10 0 0 1 5.2-2.7M19 12.9a10 10 0 0 0-2-1.5M2 8.8a15 15 0 0 1 4.2-2.6M22 8.8a15 15 0 0 0-11.3-3.8M2 2l20 20"/>',
+    link: '<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>',
+  };
   function message(ico, titleKey, textKey, btn) {
-    $('msg-ico').textContent = ico;
+    $('msg-ico').innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${MSG_ICONS[ico]}</svg>`;
     $('msg-title').dataset.i18n = titleKey; $('msg-text').dataset.i18n = textKey;
     $('msg-title').textContent = t(titleKey); $('msg-text').textContent = t(textKey);
     const b = $('msg-btn');
     b.hidden = !btn;
     if (btn) { b.textContent = t(btn.key); b.onclick = btn.onClick; }
-    Core.setChrome('#fbf8f2');
+    Core.chrome();
     show('message');
   }
 
@@ -59,9 +66,9 @@
       catch (e) { res = { ok: false, status: e.status || 0, data: e.data }; }
     }
     if (!res.ok || !res.data || !res.data.invite) {
-      if (res.status === 403) return message('🔒', 'msg.private.title', 'msg.private.text', { key: 'msg.back', onClick: showRole });
-      if (res.status === 404) return message('💌', 'msg.notfound.title', 'msg.notfound.text');
-      return message('📡', 'msg.error.title', 'msg.error.text', { key: 'msg.retry', onClick: () => location.reload() });
+      if (res.status === 403) return message('lock', 'msg.private.title', 'msg.private.text', { key: 'msg.back', onClick: showRole });
+      if (res.status === 404) return message('mail', 'msg.notfound.title', 'msg.notfound.text');
+      return message('offline', 'msg.error.title', 'msg.error.text', { key: 'msg.retry', onClick: () => location.reload() });
     }
     const inv = res.data.invite;
     const opts = { guestToken: kind === 'g' ? key : null };
@@ -140,10 +147,10 @@
   // ---------- ROL TANLASH ----------
   function showRole() {
     show('role');
-    Core.setChrome('#fbf8f2');
+    Core.chrome();
     Core.back.clear();
   }
-  $('role-guest').addEventListener('click', () => { haptic('impact', 'light'); message('🥂', 'role.hint.title', 'role.hint.text', { key: 'msg.back', onClick: showRole }); });
+  $('role-guest').addEventListener('click', () => { haptic('impact', 'light'); message('link', 'role.hint.title', 'role.hint.text', { key: 'msg.back', onClick: showRole }); });
   $('role-owner').addEventListener('click', () => { haptic('impact', 'medium'); startOwner(); });
 
   // ---------- EGASI ----------
@@ -174,7 +181,7 @@
     } catch (err) {
       console.error('Owner start xatolik:', err);
       ownerLoading = null;
-      message('📡', 'msg.error.title', 'msg.error.text', { key: 'msg.retry', onClick: () => startOwner() });
+      message('offline', 'msg.error.title', 'msg.error.text', { key: 'msg.retry', onClick: () => startOwner() });
     }
   }
 
@@ -188,11 +195,11 @@
         try { await api('/api/cohost/accept', { token }); haptic('notify', 'success'); startOwner(); }
         catch (e) { $('cohost-err').textContent = t(e.status === 409 ? 'cohost.already' : 'cohost.fail'); $('cohost-err').hidden = false; haptic('notify', 'error'); }
       };
-      Core.setChrome('#fbf8f2');
+      Core.chrome();
       show('cohost');
     } catch (e) {
-      if (e.status === 401) return message('🔐', 'msg.tg.title', 'msg.tg.text');
-      message('💌', 'msg.notfound.title', 'cohost.invalid');
+      if (e.status === 401) return message('lock', 'msg.tg.title', 'msg.tg.text');
+      message('mail', 'msg.notfound.title', 'cohost.invalid');
     }
   }
 

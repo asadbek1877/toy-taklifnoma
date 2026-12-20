@@ -2,7 +2,6 @@
 // Boshqa fayllar bevosita SQL yozmaydi — shu yerdagi funksiyalarni chaqiradi.
 
 const { Pool } = require('pg');
-const outbox = require('./outbox');
 
 // Pool = bir nechta bazaga ulanishni boshqaradigan "hovuz".
 // DATABASE_URL .env faylidan olinadi.
@@ -16,6 +15,9 @@ const pool = new Pool({
   keepAlive: true, // ulanish uzilib qolmasin
   idleTimeoutMillis: 0, // ulanishlar yopilmasin — har so'rovda qayta SSL handshake bo'lmasin
 });
+
+// Bo'sh turgan ulanish uzilsa (baza qayta ishga tushsa) pool 'error' chiqaradi — ushlanmasa jarayon yiqiladi
+if (typeof pool.on === 'function') pool.on('error', (err) => console.error('[db] ulanish xatosi:', err.message));
 
 // ---------- MIGRATSIYA ----------
 // Server ishga tushganda bir marta ishlaydi va qayta ishga tushirish xavfsiz (IF NOT EXISTS).
@@ -61,24 +63,6 @@ async function migrate() {
   // ikkinchi yozuv yaratilmaydi. (UNIQUE'da NULL'lar bir-biriga to'qnashmaydi — eski clientId'siz yozuvlar ta'sirlanmaydi.)
   await pool.query('ALTER TABLE rsvp_responses ADD COLUMN IF NOT EXISTS client_id TEXT');
   await pool.query('CREATE UNIQUE INDEX IF NOT EXISTS ux_rsvp_client ON rsvp_responses (client_id)');
-
-  // Ishonchli yetkazish navbati (src/outbox.js)
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS outbox (
-      id BIGSERIAL PRIMARY KEY,
-      type TEXT NOT NULL,
-      chat_id BIGINT NOT NULL,
-      payload TEXT NOT NULL,
-      dedupe_key TEXT NOT NULL UNIQUE,
-      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'sending', 'sent', 'failed')),
-      attempts INTEGER NOT NULL DEFAULT 0,
-      next_attempt_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      locked_at TIMESTAMPTZ,
-      last_error TEXT,
-      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-      sent_at TIMESTAMPTZ
-    )`);
-  await pool.query('CREATE INDEX IF NOT EXISTS idx_outbox_due ON outbox (status, next_attempt_at)');
 
   // ================= v2: to'liq mahsulot (shablonlar, kontent, media, mehmonlar, analitika) =================
   // Barcha o'zgarishlar IF NOT EXISTS / ADD COLUMN IF NOT EXISTS — eski ma'lumotlar saqlanadi.
@@ -163,7 +147,7 @@ async function migrate() {
   await pool.query('ALTER TABLE rsvp_responses ADD COLUMN IF NOT EXISTS guest_id INTEGER');
   await pool.query('CREATE INDEX IF NOT EXISTS idx_rsvp_guest ON rsvp_responses (guest_id)');
 
-  // Analitika / real-time lenta: link_start (bot), open, rsvp, section...
+  // Analitika / real-time lenta: open, rsvp, gift, cohost
   await pool.query(`
     CREATE TABLE IF NOT EXISTS events (
       id BIGSERIAL PRIMARY KEY,
@@ -201,11 +185,8 @@ const ready = (async () => {
 
 
 // ---------- RSVP ----------
-// Javobni va egasiga xabarni BIR TRANZAKSIYADA yozadi: yoki ikkalasi saqlanadi, yoki hech biri.
-// Shu sababli "javob saqlandi, lekin xabar navbatga tushmadi" holati bo'lmaydi; xabarni keyin worker yetkazadi.
-//  • buildNotification(savedRow) -> { chatId, type, text, parseMode } yoki null
-//  • rsvp.clientId bo'yicha idempotent: takroriy so'rov mavjud yozuvni qaytaradi (duplicate: true)
-async function saveRsvpDurable(rsvp, buildNotification) {
+// rsvp.clientId bo'yicha idempotent: takroriy so'rov mavjud yozuvni qaytaradi (duplicate: true)
+async function saveRsvp(rsvp) {
   await ready;
   // 1) Tez yo'l: shu clientId bilan allaqachon saqlangan bo'lsa — o'sha yozuvni qaytaramiz
   const existing = async () =>
@@ -213,10 +194,8 @@ async function saveRsvpDurable(rsvp, buildNotification) {
   const dup = await existing();
   if (dup) return { row: dup, duplicate: true };
 
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const ins = await client.query(
+    const ins = await pool.query(
       `INSERT INTO rsvp_responses
          (guest_name, status, guest_count, comment, language, wedding_id, guest_tg_id, guest_username, client_id, guest_id)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
@@ -224,14 +203,8 @@ async function saveRsvpDurable(rsvp, buildNotification) {
       [rsvp.guestName, rsvp.status, rsvp.guestCount || 1, rsvp.comment || null, rsvp.language || 'uz',
        rsvp.weddingId || null, rsvp.guestTgId || null, rsvp.guestUsername || null, rsvp.clientId || null, rsvp.guestId || null]
     );
-    const row = ins.rows[0];
-    // Bir yoki bir nechta xabar (egasi + hammuallif): har biri o'z dedupe kaliti bilan, hammasi bir tranzaksiyada
-    const list = [].concat((buildNotification && buildNotification(row)) || []);
-    for (const n of list) await outbox.enqueue(client, { ...n, dedupeKey: n.dedupeKey || `rsvp:${row.id}` });
-    await client.query('COMMIT');
-    return { row, duplicate: false };
+    return { row: ins.rows[0], duplicate: false };
   } catch (err) {
-    try { await client.query('ROLLBACK'); } catch (e) { /* ulanish uzilgan bo'lishi mumkin */ }
     // 2) Poyga: ikki bir xil so'rov bir vaqtda keldi — unikal indeks bittasini rad etdi (23505).
     //    Bu xato emas: g'olibning yozuvini qaytaramiz (dublikat).
     if (err && err.code === '23505' && rsvp.clientId) {
@@ -239,12 +212,10 @@ async function saveRsvpDurable(rsvp, buildNotification) {
       if (winner) return { row: winner, duplicate: true };
     }
     throw err;
-  } finally {
-    client.release();
   }
 }
 
-// Barcha RSVP javoblarini oladi (bot /ro'yxat buyrug'i uchun)
+// Barcha RSVP javoblari (administrator, ilova ichida)
 async function getAllRsvps() {
   await ready;
   const result = await pool.query(
@@ -264,4 +235,4 @@ async function getRsvpsByWedding(weddingId) {
   return result.rows;
 }
 
-module.exports = { pool, ready, saveRsvpDurable, getAllRsvps, getRsvpsByWedding };
+module.exports = { pool, ready, saveRsvp, getAllRsvps, getRsvpsByWedding };

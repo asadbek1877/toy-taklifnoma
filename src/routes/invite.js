@@ -8,7 +8,6 @@ const express = require('express');
 const router = express.Router();
 const CATALOG = require('../../public/templates.js');
 const store = require('../store');
-const notify = require('../notify');
 const { cleanContent } = require('../validate');
 const { userOf, wrap } = require('../auth');
 
@@ -83,13 +82,15 @@ router.post('/view', wrap(async (req, res) => {
     if (w && w.visibility === 'private') w = null; // private to'yga umumiy kod bilan kirib bo'lmaydi
   }
   if (!w || !w.published) return res.status(204).end();
+  // Egasi/hammuallif havolani tekshirib ko'rsa, mehmon "ochgan" deb hisoblanmaydi va shaxsiy havola unga bog'lanmaydi
+  const member = await store.getMembership(user.id);
+  if (member && member.wedding.id === w.id) return res.status(204).end();
 
   const name = guest ? guest.name : [user.first_name, user.last_name].filter(Boolean).join(' ');
   await store.logEvent({ weddingId: w.id, guestId: guest ? guest.id : null, type: 'open', tgId: user.id, meta: { name, username: user.username || null } });
   if (guest) {
     const lc = String(user.language_code || '').slice(0, 2);
-    const { first } = await store.touchGuestOpen(guest.id, user.id, ['uz', 'ru', 'ja'].includes(lc) ? lc : 'uz');
-    if (first) await notify.guestOpened(w, guest, user);
+    await store.touchGuestOpen(guest.id, user.id, ['uz', 'ru', 'ja'].includes(lc) ? lc : 'uz');
   }
   res.status(204).end();
 }));
@@ -113,14 +114,8 @@ router.post('/gift', wrap(async (req, res) => {
 
   const name = (guest ? guest.name : [user.first_name, user.last_name].filter(Boolean).join(' ')) || 'Mehmon';
   const comment = String(req.body.comment || '').trim().slice(0, 300);
-  await store.logEvent({ weddingId: w.id, guestId: guest ? guest.id : null, type: 'gift', tgId: user.id, meta: { name, username: user.username || null, amount, comment } });
-  const { esc } = require('../messages');
-  const sum = amount.toLocaleString('ru-RU').replace(/,/g, ' ');
-  const who = user.username ? ` (@${esc(user.username)})` : '';
-  await notify.toMembers(w, {
-    type: 'gift', dedupeBase: `gift:${w.id}:${user.id}:${Date.now()}`,
-    text: `🎉 <b>Янги тўёна!</b>\n\n👤 Кимдан: <b>${esc(name)}</b>${who}\n💰 Сумма: <b>${sum} сўм</b>${comment ? `\n💬 «${esc(comment)}»` : ''}\n✅ Ҳолат: меҳмон тасдиқлади`,
-  });
+  const saved = await store.logEvent({ weddingId: w.id, guestId: guest ? guest.id : null, type: 'gift', tgId: user.id, meta: { name, username: user.username || null, amount, comment } });
+  if (!saved) { giftHits.delete(user.id); return res.status(500).json({ error: 'server_error' }); }
   res.json({ ok: true });
 }));
 
