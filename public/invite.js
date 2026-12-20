@@ -346,9 +346,11 @@
 
     // ---------- musiqa ----------
     const mu = media(c.music.mediaId);
+    const own = !!(mu && mu.kind === 'audio');
     let audio = null;
-    if (mu && mu.kind === 'audio') {
-      audio = h('audio', { src: abs(mu.url), loop: true, preload: 'none' });
+    if (own || !opts.preview) {
+      audio = h('audio', { src: own ? abs(mu.url) : 'wedding-march.mp3', loop: true, preload: own ? 'none' : 'auto' });
+      audio.volume = 0.4;
       const btn = h('button', { class: 'inv-music', type: 'button', 'aria-label': 'Music', onclick: async () => {
         haptic('impact', 'light');
         try { if (audio.paused) { await audio.play(); btn.classList.add('on'); } else { audio.pause(); btn.classList.remove('on'); } } catch (e) { btn.classList.remove('on'); }
@@ -365,8 +367,12 @@
       if (root.classList.contains('opened')) return;
       root.classList.add('opened');
       haptic('notify', 'success');
-      if (fromGesture && audio && c.music.autoplay) audio.play().then(() => root._musicBtn.classList.add('on')).catch(() => {});
       if (fromGesture) confetti(root, { count: 70, y: 0.3 });
+    }
+    // Ovoz bosilgan zahoti boshlanishi shart (telefonlar kechiktirilgan play() ni to'sadi)
+    function startMusic() {
+      if (!audio || !audio.paused || (own && !c.music.autoplay)) return;
+      audio.play().then(() => root._musicBtn.classList.add('on')).catch(() => {});
     }
     if (introStyle === 'envelope') scroll.after(envelopeIntro());
     else if (introStyle === 'cinematic') scroll.after(cinematicIntro());
@@ -383,7 +389,7 @@
         h('div', { class: 'intro-inner' }, wrap, h('p', { class: 'intro-hint' }, t('inv.tapOpen'))));
       let done = false;
       const go = () => {
-        if (done) return; done = true; haptic('impact', 'medium'); rustle();
+        if (done) return; done = true; haptic('impact', 'medium'); rustle(); startMusic();
         const fast = reduce ? 0.2 : 1;
         wrap.classList.add('opening');                                   // muhr sinadi, qopqoq ochiladi
         setTimeout(() => wrap.classList.add('lift'), 850 * fast);        // xat chiqadi
@@ -408,7 +414,7 @@
         h('i', { class: 'curtain l' }), h('i', { class: 'curtain r' }));
       let done = false;
       ov.addEventListener('click', () => {
-        if (done) return; done = true; haptic('impact', 'medium'); ov.classList.add('opening');
+        if (done) return; done = true; haptic('impact', 'medium'); ov.classList.add('opening'); startMusic();
         setTimeout(() => { openApp(true); }, 450);
         setTimeout(() => ov.remove(), 1300);
       });

@@ -188,6 +188,15 @@ body.bg-blur #bg i { background: rgba(250, 248, 244, 0.45); }
 #v-welcome { z-index: 20; background: transparent; transition: opacity 0.45s ease; }
 #v-welcome.is-active { animation: none; }
 #v-welcome.out { opacity: 0; pointer-events: none; }
+#v-welcome .wel-text { transition: transform 0.6s var(--ease); }
+#v-welcome.out .wel-text { transform: translate3d(0, -40px, 0); }
+.bloom { position: fixed; inset: 0; z-index: 90; overflow: hidden; pointer-events: none; transition: opacity 0.75s ease; }
+.bloom.out { opacity: 0; }
+.bloom-light { position: absolute; inset: 0; background: radial-gradient(circle at 50% 42%, #fffdf8 0%, #fbf1e2 55%, #f1ddc4 100%); clip-path: circle(0 at var(--x) var(--y)); animation: bloomOpen 0.85s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+@keyframes bloomOpen { to { clip-path: circle(150% at var(--x) var(--y)); } }
+.petal { position: absolute; top: 100%; aspect-ratio: 0.72; border-radius: 90% 10% 90% 20%; background: linear-gradient(140deg, #fbe3df, #e5a9a6); opacity: 0; animation-name: petalUp; animation-timing-function: cubic-bezier(0.22, 0.8, 0.36, 1); animation-fill-mode: forwards; }
+.petal.gold { background: linear-gradient(140deg, #fbe9bd, #c79a45); }
+@keyframes petalUp { 0% { opacity: 0; transform: translate3d(0, 0, 0) rotate(0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate3d(var(--dx), -105vh, 0) rotate(var(--rot)); } }
 .welcome-x { position: absolute; z-index: 2; top: calc(var(--sa-top) + 10px); right: calc(var(--sa-right) + 12px); }
 .wel-scrim { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(180deg, rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, 0.55) 55%, rgba(0, 0, 0, 0.85) 100%); }
 .wel-text { position: absolute; left: 0; right: 0; bottom: calc(var(--sa-bottom) + 32px); max-width: 520px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; gap: 4px; color: #fff; }
@@ -207,6 +216,7 @@ body.bg-blur #bg i { background: rgba(250, 248, 244, 0.45); }
 
 /* foydalanuvchi sozlamalari: harakat, shaffoflik, kontrast */
 @media (prefers-reduced-motion: reduce) {
+  .petal { display: none; }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 @media (prefers-reduced-transparency: reduce) {

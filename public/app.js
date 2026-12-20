@@ -94,13 +94,19 @@
     set: (v) => { musicWanted = !!v; try { localStorage.setItem('toy_music', v ? 'on' : 'off'); } catch (e) { /* ixtiyoriy */ } paintMusic(); if (v) { musicOn = true; const p = music.play(); if (p && p.catch) p.catch(() => {}); } else music.pause(); },
   };
   musicBtn.addEventListener('click', () => {
+    // avto-play to'silgan bo'lsa, tugmani bosish o'chirmaydi — yoqadi
+    if (musicWanted && musicOn && music.paused) { haptic('impact', 'light'); musicSync(true); return; }
     musicWanted = !musicWanted; haptic('impact', 'light'); paintMusic();
     try { localStorage.setItem('toy_music', musicWanted ? 'on' : 'off'); } catch (e) { /* ixtiyoriy */ }
     musicSync(musicOn);
   });
   // Brauzer ovozli avto-playni to'sib qo'ysa — birinchi tegishdayoq boshlaymiz
-  const kick = () => { if (musicOn && musicWanted && music.paused) { const p = music.play(); if (p && p.catch) p.catch(() => {}); } };
-  ['pointerdown', 'touchstart', 'keydown'].forEach((ev) => document.addEventListener(ev, kick, { once: false, passive: true }));
+  // Telefonlar tovushni faqat barmoq ko'tarilganda (click / touchend) ochadi
+  const kick = (e) => {
+    if (e && e.target && e.target.closest && e.target.closest('#music-btn')) return;
+    if (musicOn && musicWanted && music.paused) { const p = music.play(); if (p && p.catch) p.catch(() => {}); }
+  };
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach((ev) => document.addEventListener(ev, kick, { capture: true, passive: true }));
   document.addEventListener('visibilitychange', () => { if (document.hidden) music.pause(); else kick(); });
 
   // ---------- SALOMLASHUV (video) ----------
@@ -135,11 +141,25 @@
   }
   // X yoki "Boshlash": fon xiralashadi, so'ng to'g'ridan-to'g'ri mezbon (egasi) bo'limi ochiladi
   let leaving = false;
+  // Tugmadan yorug'lik yoyiladi, gulbarglar uchadi; ostida kabinet tayyor bo'ladi
+  function bloom() {
+    const r = $('wel-go').getBoundingClientRect();
+    const rnd = (a, b) => a + Math.random() * (b - a);
+    const petals = Array.from({ length: 34 }, (_, i) => h('i', { class: i % 3 ? 'petal' : 'petal gold', style: {
+      left: `${rnd(0, 100)}%`, width: `${rnd(10, 22)}px`, '--dx': `${rnd(-90, 90)}px`, '--rot': `${rnd(-320, 320)}deg`,
+      animationDelay: `${rnd(0, 0.45)}s`, animationDuration: `${rnd(1.3, 2.1)}s`,
+    } }));
+    const el = h('div', { class: 'bloom', 'aria-hidden': 'true', style: { '--x': `${r.left + r.width / 2}px`, '--y': `${r.top + r.height / 2}px` } },
+      h('b', { class: 'bloom-light' }), ...petals);
+    document.body.append(el);
+    return () => { el.classList.add('out'); setTimeout(() => el.remove(), 800); };
+  }
   function leaveWelcome() {
-    if (leaving) return; leaving = true; haptic('impact', 'light');
+    if (leaving) return; leaving = true; haptic('impact', 'medium');
+    const clear = bloom();
     $('v-welcome').classList.add('out');
     document.body.classList.add('bg-blur');
-    startOwner(true).finally(() => { leaving = false; });
+    startOwner(true).finally(() => { clear(); leaving = false; });
   }
   $('welcome-x').addEventListener('click', leaveWelcome);
   $('wel-go').addEventListener('click', leaveWelcome);
@@ -175,7 +195,7 @@
   async function startOwner(quiet) {
     if (!quiet) show('loading');
     try {
-      await Promise.all([loadOwnerCode(), quiet ? new Promise((r) => setTimeout(r, 380)) : null]);
+      await Promise.all([loadOwnerCode(), quiet ? new Promise((r) => setTimeout(r, 850)) : null]);
       show('owner');
       await window.OwnerApp.start({ root: $('v-owner'), onExit: showWelcome });
     } catch (err) {
